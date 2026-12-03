@@ -5,6 +5,21 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.16 —— 组合球【感应】热量按四分之金属部件数比例叠加（2026-12-04）
+
+### 本版改的
+
+**① 组合球金属成分按部件比例贡献【感应】热量**（BallProspecting / BallPhysicsCore / docs/热量系统.md）
+
+- 在 `BallProspecting` 新增 `metalBallHeat(ItemStack)` 与 `heldMetalBallHeat(LivingEntity)`：完整金属球每颗基础 `+1.0/刻`；含金属部件的组合球（含掷出组合球、组合球流星锤锤头及附近其他生物手持的组合球/组合流星锤）按 `金属部件数 ÷ 总部件数` 计入（四合一每个金属四分之一部件贡献 `0.25/刻`，二合一每个金属半球折算 2 份贡献 `0.5/刻`）
+- 将 `BallProspecting.senseHeatFromEntity`、`BallPhysicsCore` 中 `heatFromEntities` 与 `totalGain` 改为浮点累加，精确保留小数值热量增长；同时新增支持 `ToDoubleFunction<Entity>` 的实体联动热量注册接口
+- 同步更新 `docs/热量系统.md` 说明
+
+### 验证
+
+- 编译：`C:\mcbuild\07-NeoForge-26.2` 走 Gradle 9.8.0 编译 `BUILD SUCCESSFUL`
+- 产物：`[旋转工艺] Rotation_Craft-1.2.2.16.jar`，已部署至游戏 `mods/`、归档区 `dist/` 与 `GitHub/dist/`
+
 ## 1.2.2.15 —— 完善【感应】金属球/手持金属球识别、排除掷出者并预留金属联动接口（2026-12-03）
 
 ### 本版改的

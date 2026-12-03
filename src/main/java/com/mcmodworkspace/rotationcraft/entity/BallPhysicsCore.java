@@ -4141,7 +4141,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
                             && !(e instanceof LivingEntity)
                             && !(e instanceof ItemEntity)
                             && e.getBoundingBox().distanceToSqr(this.position()) <= senseRangeSqr
-                            && BallProspecting.senseHeatFromEntity(e) > 0)
+                            && BallProspecting.senseHeatFromEntity(e) > 0.0F)
                     .toList();
             List<LivingEntity> candidates = this.nearbyEntities.stream()
                     .filter(e -> e != owner)
@@ -4165,7 +4165,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         this.heatNearbyEntities(serverLevel);
 
         // ===== 球自身热量：附近金属方块 + 非掷出者生物装备/手持金属球 + 掷出金属球/金属实体 =====
-        int heatFromEntities = 0;
+        float heatFromEntities = 0.0F;
         Entity senseOwner = this.getOwner();
         for (LivingEntity nearby : this.nearbyEntities) {
             if (!nearby.isAlive() || nearby.isRemoved() || nearby.level() != serverLevel || nearby == senseOwner) {
@@ -4180,8 +4180,8 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             heatFromEntities += BallProspecting.senseHeatFromEntity(extra);
         }
 
-        int totalGain = this.nearbyMetalBlocks + heatFromEntities;
-        if (totalGain <= 0) {
+        float totalGain = this.nearbyMetalBlocks + heatFromEntities;
+        if (totalGain <= 0.0F) {
             return;
         }
         // 【热量积累效率】（作者 2026-10-08 指定）：实际增量 = 基础增量 × (当前速度 / 初速度)。

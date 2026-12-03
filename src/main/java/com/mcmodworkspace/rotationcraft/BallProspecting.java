@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import java.util.function.ToIntFunction;
 
 /**
@@ -146,7 +147,7 @@ public final class BallProspecting {
     private static final List<Predicate<ItemStack>> METAL_BALL_RULES = new CopyOnWriteArrayList<>();
     private static final List<BiPredicate<ServerLevel, BlockState>> METAL_BLOCK_RULES = new CopyOnWriteArrayList<>();
     private static final List<Predicate<BlockState>> METAL_STORAGE_BLOCK_RULES = new CopyOnWriteArrayList<>();
-    private static final List<ToIntFunction<Entity>> ENTITY_SENSE_HEAT_PROVIDERS = new CopyOnWriteArrayList<>();
+    private static final List<ToDoubleFunction<Entity>> ENTITY_SENSE_HEAT_PROVIDERS = new CopyOnWriteArrayList<>();
 
     /** 注册额外金属物品关键字（小写匹配物品注册名） */
     public static void registerMetalItemKeyword(String keyword) {
@@ -193,8 +194,15 @@ public final class BallProspecting {
         }
     }
 
-    /** 注册额外实体【感应】热量提供器（返回值 &gt; 0 时叠加到附近球的热量增量中） */
+    /** 注册额外实体【感应】热量提供器（整数口径兼容，返回值 &gt; 0 时叠加到附近球的热量增量中） */
     public static void registerEntitySenseHeatProvider(ToIntFunction<Entity> provider) {
+        if (provider != null) {
+            ENTITY_SENSE_HEAT_PROVIDERS.add(entity -> (double) provider.applyAsInt(entity));
+        }
+    }
+
+    /** 注册额外实体【感应】热量提供器（支持分数热量，返回值 &gt; 0 时叠加到附近球的热量增量中） */
+    public static void registerEntitySenseHeatProvider(ToDoubleFunction<Entity> provider) {
         if (provider != null) {
             ENTITY_SENSE_HEAT_PROVIDERS.add(provider);
         }
@@ -733,44 +741,65 @@ public final class BallProspecting {
         return containsAny(path, FERROMAGNETIC_EQUIPMENT_KEYWORDS) || containsAny(path, EXTRA_FERROMAGNETIC_KEYWORDS);
     }
 
-    /** 这件球类物品（或内嵌着球的流星锤）算不算「金属球」 —— 供【感应】识别掷出或手持的金属球 */
-    public static boolean isMetalBall(ItemStack stack) {
+    /**
+     * 计算指定球类物品（或内嵌着球的流星锤）对附近【感应】球的基础热量（每刻）。
+     *
+     * <p>完整金属球为 {@code 1.0F}；组合球按 {@code 金属部件数 / 总部件数} 计算
+     * （四合一按四分之金属部件数，二合一每个金属半球等同 2 份四分之一部件即 {@code 0.5F}）。</p>
+     */
+    public static float metalBallHeat(ItemStack stack) {
         if (stack.isEmpty()) {
-            return false;
+            return 0.0F;
         }
         if (FlailItem.isFlail(stack)) {
             stack = FlailItem.ballOf(stack);
             if (stack.isEmpty()) {
-                return false;
+                return 0.0F;
             }
         }
         if (!BallAmmo.isBall(stack)) {
-            return false;
-        }
-        if (stack.is(ModTags.Items.METAL_BALLS)) {
-            return true;
-        }
-        for (Predicate<ItemStack> rule : METAL_BALL_RULES) {
-            if (rule.test(stack)) {
-                return true;
-            }
+            return 0.0F;
         }
         if (stack.is(ModItems.COMBO_BALL.get())) {
             List<Integer> indexes = BallFragments.parseIndexes(
                     stack.getOrDefault(ModComponents.COMBO_SOURCES.get(), ""));
+            if (indexes.isEmpty()) {
+                return 0.0F;
+            }
             List<Item> sources = BallFragments.sources();
+            int metalParts = 0;
             for (int idx : indexes) {
                 if (idx >= 0 && idx < sources.size() && isMetalBall(new ItemStack(sources.get(idx)))) {
-                    return true;
+                    metalParts++;
                 }
             }
-            return false;
+            return metalParts / (float) indexes.size();
+        }
+        if (stack.is(ModTags.Items.METAL_BALLS)) {
+            return 1.0F;
+        }
+        for (Predicate<ItemStack> rule : METAL_BALL_RULES) {
+            if (rule.test(stack)) {
+                return 1.0F;
+            }
         }
         String path = itemPath(stack);
-        return containsAny(path, METAL_EQUIPMENT_KEYWORDS) || containsAny(path, EXTRA_METAL_ITEM_KEYWORDS);
+        return (containsAny(path, METAL_EQUIPMENT_KEYWORDS) || containsAny(path, EXTRA_METAL_ITEM_KEYWORDS))
+                ? 1.0F : 0.0F;
     }
 
-    /** 统计生物主手 / 副手所持有的金属球（含内嵌金属球的流星锤），按槽位计件 */
+    /** 这件球类物品（或内嵌着球的流星锤）算不算「金属球」 —— 供【感应】识别掷出或手持的金属球 */
+    public static boolean isMetalBall(ItemStack stack) {
+        return metalBallHeat(stack) > 0.0F;
+    }
+
+    /** 计算生物主手 / 副手所持金属球（含内嵌金属球的流星锤）合计提供的基础热量（每刻） */
+    public static float heldMetalBallHeat(LivingEntity entity) {
+        return metalBallHeat(entity.getItemBySlot(EquipmentSlot.MAINHAND))
+                + metalBallHeat(entity.getItemBySlot(EquipmentSlot.OFFHAND));
+    }
+
+    /** 统计生物主手 / 副手所持有的含金属成分球槽位数（含内嵌金属球的流星锤） */
     public static int countHeldMetalBalls(LivingEntity entity) {
         int count = 0;
         if (isMetalBall(entity.getItemBySlot(EquipmentSlot.MAINHAND))) {
@@ -785,31 +814,40 @@ public final class BallProspecting {
     /**
      * 计算指定实体在半径 7 格内能为附近【感应】球提供的基础热量（每刻，未乘效率与感应倍率）。
      *
-     * <p>包含：联动注册回调、生物身上的金属装备与手持金属球、掷出的金属球/金属流星锤锤头，
-     * 以及 {@code #rotation_craft:metal_entities} 标签实体。</p>
+     * <p>包含：联动注册回调、生物身上的金属装备与手持金属球（组合球按金属部件比例折算）、
+     * 掷出的金属球/金属流星锤锤头，以及 {@code #rotation_craft:metal_entities} 标签实体。</p>
      */
     @SuppressWarnings("deprecation")
-    public static int senseHeatFromEntity(Entity entity) {
+    public static float senseHeatFromEntity(Entity entity) {
         if (entity == null || entity.isRemoved()) {
-            return 0;
+            return 0.0F;
         }
-        int total = 0;
-        for (ToIntFunction<Entity> provider : ENTITY_SENSE_HEAT_PROVIDERS) {
-            int extra = provider.applyAsInt(entity);
-            if (extra > 0) {
-                total += extra;
+        float total = 0.0F;
+        for (ToDoubleFunction<Entity> provider : ENTITY_SENSE_HEAT_PROVIDERS) {
+            double extra = provider.applyAsDouble(entity);
+            if (extra > 0.0D) {
+                total += (float) extra;
             }
         }
         boolean taggedMetal = entity.getType().builtInRegistryHolder().is(ModTags.EntityTypes.METAL_ENTITIES);
         if (entity instanceof LivingEntity living) {
-            total += countMetalEquipment(living) + countHeldMetalBalls(living);
+            total += countMetalEquipment(living) + heldMetalBallHeat(living);
             if (taggedMetal) {
-                total += 1;
+                total += 1.0F;
             }
             return total;
         }
-        if ((entity instanceof BallProjectile ball && isMetalBall(ball.getItem())) || taggedMetal) {
-            total += 1;
+        if (entity instanceof BallProjectile ball) {
+            float ballHeat = metalBallHeat(ball.getItem());
+            if (ballHeat > 0.0F) {
+                total += ballHeat;
+            } else if (taggedMetal) {
+                total += 1.0F;
+            }
+            return total;
+        }
+        if (taggedMetal) {
+            total += 1.0F;
         }
         return total;
     }
