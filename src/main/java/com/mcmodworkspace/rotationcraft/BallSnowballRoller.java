@@ -9,11 +9,17 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import com.mojang.math.Transformation;
 
 import java.util.ArrayList;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,6 +49,7 @@ import java.util.UUID;
  * <p>母球静止（settled）、被移除、或不再携带该词条 → 全部子球一起 {@code discard()}。
  * 子球自身不存任何状态，全部记在 {@link #IDS} 里（母球 UUID → 展示实体 id 列表）。</p>
  */
+@EventBusSubscriber(modid = RotationCraft.MOD_ID)
 public final class BallSnowballRoller {
 
     private BallSnowballRoller() {
@@ -63,17 +70,46 @@ public final class BallSnowballRoller {
     /** 打在所有子球展示实体上的标签，便于清理与调试 */
     public static final String TAG = "rotation_craft:snowball_orbiter";
 
+    /** 子球绑定所属母球 UUID 的标签前缀 */
+    public static final String OWNER_PREFIX = "rotation_craft:snowball_owner:";
+
     /** 「雪球类球」候选池缓存 */
     private static volatile List<Item> POOL = null;
 
-    /** 母球 UUID → 子球展示实体 id（LRU，避免无限增长） */
-    private static final Map<UUID, List<Integer>> IDS =
+    /** 等待在 ServerTickEvent.Post 销毁的孤儿/淘汰子球展示实体 UUID */
+    private static final Set<UUID> PENDING_DISCARD = ConcurrentHashMap.newKeySet();
+
+    /** 母球 UUID → 子球展示实体 UUID（LRU，避免无限增长；被淘汰时自动把旧子球排入销毁队列） */
+    private static final Map<UUID, List<UUID>> IDS =
             Collections.synchronizedMap(new LinkedHashMap<>(32, 0.75F, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<UUID, List<Integer>> eldest) {
-                    return size() > 256;
+                protected boolean removeEldestEntry(Map.Entry<UUID, List<UUID>> eldest) {
+                    if (size() > 256) {
+                        List<UUID> evicted = eldest.getValue();
+                        if (evicted != null) {
+                            PENDING_DISCARD.addAll(evicted);
+                        }
+                        return true;
+                    }
+                    return false;
                 }
             });
+
+    /** 构造指定母球对应的宿主标签 */
+    public static String ownerTag(UUID ballUuid) {
+        return OWNER_PREFIX + ballUuid;
+    }
+
+    /** 判断某个展示实体 UUID 是否仍在对应母球的当前跟踪列表中 */
+    public static boolean isTrackedOrbiter(UUID ballUuid, UUID iconUuid) {
+        if (ballUuid == null || iconUuid == null) {
+            return false;
+        }
+        synchronized (IDS) {
+            List<UUID> tracked = IDS.get(ballUuid);
+            return tracked != null && tracked.contains(iconUuid);
+        }
+    }
 
     /**
      * 每刻维护一次子球。
@@ -94,15 +130,17 @@ public final class BallSnowballRoller {
             return;
         }
 
-        List<Integer> ids = IDS.get(ball.getUUID());
+        List<UUID> ids = IDS.get(ball.getUUID());
         if (ids == null || ids.size() != rolls) {
             clear(ball);
-            List<Integer> fresh = new ArrayList<>(rolls);
+            List<UUID> fresh = new ArrayList<>(rolls);
             Transformation orbiterTransform = new Transformation(
                     null, new Quaternionf(), new Vector3f(ORBITER_SCALE, ORBITER_SCALE, ORBITER_SCALE), new Quaternionf());
+            String ownerTag = ownerTag(ball.getUUID());
             for (int i = 0; i < rolls; i++) {
                 Display.ItemDisplay icon = new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY, level);
                 icon.addTag(TAG);
+                icon.addTag(ownerTag);
                 ItemStack shown = ball.snowballOrbiterStack(i);
                 if (!shown.isEmpty()) {
                     var slot = icon.getSlot(0);
@@ -112,7 +150,7 @@ public final class BallSnowballRoller {
                 }
                 icon.setTransformation(orbiterTransform);
                 icon.setBillboardConstraints(Display.BillboardConstraints.CENTER);
-                fresh.add(icon.getId());
+                fresh.add(icon.getUUID());
                 level.addFreshEntity(icon);
             }
             ids = fresh;
@@ -192,18 +230,69 @@ public final class BallSnowballRoller {
 
     public static void clearRuntimeCaches() {
         IDS.clear();
+        PENDING_DISCARD.clear();
         POOL = null;
+    }
+
+    /** 在实体移除/区块卸载回调中调用：不能当场 discard 别的实体，先把关联子球排入服务端 tick 末尾队列 */
+    public static void scheduleClear(BallProjectile ball) {
+        if (ball == null) {
+            return;
+        }
+        List<UUID> ids = IDS.remove(ball.getUUID());
+        if (ids != null && !ids.isEmpty()) {
+            PENDING_DISCARD.addAll(ids);
+        }
     }
 
     /** 收掉这颗球的全部子球（母球静止 / 破碎 / 换状态时调） */
     public static void clear(BallProjectile ball) {
-        List<Integer> ids = IDS.remove(ball.getUUID());
+        if (ball == null) {
+            return;
+        }
+        List<UUID> ids = IDS.remove(ball.getUUID());
         if (ids == null || !(ball.level() instanceof ServerLevel level)) {
             return;
         }
-        for (Integer id : ids) {
+        for (UUID id : ids) {
             if (level.getEntity(id) instanceof Display.ItemDisplay icon) {
                 icon.discard();
+            }
+        }
+    }
+
+    /** 从磁盘恢复任何带雪球子球标签的展示实体时一律安排销毁，不留孤儿，也避免与新生成的子球重叠 */
+    @SubscribeEvent
+    public static void onEntityJoin(EntityJoinLevelEvent event) {
+        if (!event.loadedFromDisk() || event.getLevel().isClientSide()) {
+            return;
+        }
+        Entity entity = event.getEntity();
+        if (entity instanceof Display.ItemDisplay && entity.entityTags().contains(TAG)) {
+            PENDING_DISCARD.add(entity.getUUID());
+        }
+    }
+
+    /** 在服务端 tick 末尾集中销毁排队的子球展示实体 */
+    @SubscribeEvent
+    public static void onServerTickPost(ServerTickEvent.Post event) {
+        if (PENDING_DISCARD.isEmpty()) {
+            return;
+        }
+        List<UUID> batch = new ArrayList<>();
+        var it = PENDING_DISCARD.iterator();
+        while (it.hasNext()) {
+            batch.add(it.next());
+            it.remove();
+        }
+        if (batch.isEmpty()) {
+            return;
+        }
+        for (ServerLevel level : event.getServer().getAllLevels()) {
+            for (UUID uuid : batch) {
+                if (level.getEntity(uuid) instanceof Display.ItemDisplay icon && !icon.isRemoved()) {
+                    icon.discard();
+                }
             }
         }
     }

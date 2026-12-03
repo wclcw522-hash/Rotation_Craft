@@ -1140,12 +1140,14 @@ public final class BallMobAI {
     private static final String[] DISPLAY_TAGS = {
             DISPLAY_TAG,
             "rotation_craft:creeper_head_icon",
+            BallSnowballRoller.TAG,
     };
 
-    /** 两套图标各自的「宿主 UUID」标签前缀 —— 与 {@link #DISPLAY_TAGS} 一一对应（顺序都要遍历） */
+    /** 各套图标各自的「宿主 UUID」标签前缀 —— 与 {@link #DISPLAY_TAGS} 一一对应（顺序都要遍历） */
     private static final String[] DISPLAY_OWNER_PREFIXES = {
             "rotation_craft:ball_display_owner:",
             "rotation_craft:head_of:",
+            BallSnowballRoller.OWNER_PREFIX,
     };
 
     /** 这个实体是不是「某个怪的头顶球图标」 */
@@ -1272,6 +1274,13 @@ public final class BallMobAI {
                 try {
                     UUID owner = UUID.fromString(tag.substring(prefix.length()));
                     Entity host = level.getEntity(owner);
+                    if (BallSnowballRoller.OWNER_PREFIX.equals(prefix)) {
+                        return host instanceof BallProjectile ball
+                                && !ball.isRemoved()
+                                && ball.isAlive()
+                                && !ball.isSettled()
+                                && BallSnowballRoller.isTrackedOrbiter(owner, icon.getUUID());
+                    }
                     return host != null && !host.isRemoved() && host.isAlive();
                 } catch (IllegalArgumentException malformed) {
                     return false;   // 标签坏了 ⇒ 当孤儿处理

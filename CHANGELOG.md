@@ -5,6 +5,22 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.10 —— 修复【滚雪球】子球卸载/重加载残留孤儿球（2026-12-03）
+
+### 本版改的
+
+**① 修复【滚雪球 N】子球变为悬空孤儿球的问题**（BallSnowballRoller / BallPhysicsCore / BallMobAI）
+
+- 在子球 `ItemDisplay` 上同时写入所属母球 UUID 标签（`rotation_craft:snowball_owner:<UUID>`），并将跟踪表 `IDS` 从实体数字 ID 改为持久化 UUID，LRU 淘汰旧条目时把关联子球加入待销毁队列
+- 将 `BallPhysicsCore.onRemoval` 中的清理改为 `BallSnowballRoller.scheduleClear(selfBall)`，避免在实体移除/区块卸载回调期间直接 `discard()` 其他实体导致漏清或并发修改异常，统一延后至 `ServerTickEvent.Post` 集中销毁
+- 监听 `EntityJoinLevelEvent`：当从磁盘加载带 `rotation_craft:snowball_orbiter` 标签的展示实体时一律排入待销毁队列（母球仍在飞行时会在下一 tick 重新生成绑定子球，彻底杜绝区块卸载/重进存档残留孤儿或叠双份子球）
+- 将 `BallSnowballRoller.TAG` 与 `BallSnowballRoller.OWNER_PREFIX` 纳入 `BallMobAI` 周期性展示实体清扫器，严格校验宿主 `BallProjectile` 存活、未静止且仍在跟踪列表中，作为孤儿清扫兜底
+
+### 验证
+
+- 编译：`C:\mcbuild\07-NeoForge-26.2` 走 Gradle 9.8.0 编译 `BUILD SUCCESSFUL`
+- 产物：`[旋转工艺] Rotation_Craft-1.2.2.10.jar`，已部署至游戏 `mods/`、归档区 `dist/` 与 `GitHub/dist/`
+
 ## 1.2.2.9 —— 稳定性修复、性能优化、Wiki 同步与三处机制统一（2026-12-03）
 
 ### 本版改的

@@ -1203,7 +1203,8 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         if (this.level() instanceof ServerLevel level) {
             this.releaseLoadTicket(level);
             if (this instanceof BallProjectile selfBall) {
-                com.mcmodworkspace.rotationcraft.BallSnowballRoller.clear(selfBall);
+                // 移除/卸载回调内禁止直接 discard 别的实体，延迟到 ServerTickEvent.Post 统一清理
+                com.mcmodworkspace.rotationcraft.BallSnowballRoller.scheduleClear(selfBall);
             }
         }
         super.onRemoval(reason);
