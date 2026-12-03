@@ -11,6 +11,8 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.golem.CopperGolem;
+import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -148,6 +150,17 @@ public final class BallProspecting {
     private static final List<BiPredicate<ServerLevel, BlockState>> METAL_BLOCK_RULES = new CopyOnWriteArrayList<>();
     private static final List<Predicate<BlockState>> METAL_STORAGE_BLOCK_RULES = new CopyOnWriteArrayList<>();
     private static final List<ToDoubleFunction<Entity>> ENTITY_SENSE_HEAT_PROVIDERS = new CopyOnWriteArrayList<>();
+    private static final List<InnateMetalArmorRule> INNATE_METAL_ARMOR_RULES = new CopyOnWriteArrayList<>();
+
+    /** 生物天生等效的金属护甲规格（铁傀儡视作全身铁甲，铜傀儡视作全身铜甲，并预留联动注册） */
+    public record InnateMetalArmor(int metalArmorPieces, int ferromagneticArmorPieces, int armorValue) {
+        public static final InnateMetalArmor NONE = new InnateMetalArmor(0, 0, 0);
+        public static final InnateMetalArmor IRON_GOLEM_ARMOR = new InnateMetalArmor(4, 4, 15);
+        public static final InnateMetalArmor COPPER_GOLEM_ARMOR = new InnateMetalArmor(4, 0, 10);
+    }
+
+    private record InnateMetalArmorRule(Predicate<LivingEntity> matcher, InnateMetalArmor armor) {
+    }
 
     /** 注册额外金属物品关键字（小写匹配物品注册名） */
     public static void registerMetalItemKeyword(String keyword) {
@@ -205,6 +218,17 @@ public final class BallProspecting {
     public static void registerEntitySenseHeatProvider(ToDoubleFunction<Entity> provider) {
         if (provider != null) {
             ENTITY_SENSE_HEAT_PROVIDERS.add(provider);
+        }
+    }
+
+    /** 注册额外生物天生等效金属护甲规则（供第三方联动模组扩展傀儡或机械类生物） */
+    public static void registerInnateMetalArmor(Predicate<LivingEntity> matcher, InnateMetalArmor armor) {
+        if (matcher != null && armor != null) {
+            InnateMetalArmor clamped = new InnateMetalArmor(
+                    Math.max(0, armor.metalArmorPieces()),
+                    Math.max(0, armor.ferromagneticArmorPieces()),
+                    Math.max(0, armor.armorValue()));
+            INNATE_METAL_ARMOR_RULES.add(new InnateMetalArmorRule(matcher, clamped));
         }
     }
 
@@ -656,37 +680,102 @@ public final class BallProspecting {
 
     // ===== 玩家侧 =====
 
+    /** 获取生物天生等效的金属护甲规格（铁傀儡 = 全身铁甲、铜傀儡 = 全身铜甲，并合并联动规则） */
+    public static InnateMetalArmor innateMetalArmor(LivingEntity entity) {
+        if (entity == null) {
+            return InnateMetalArmor.NONE;
+        }
+        int metal = 0;
+        int ferro = 0;
+        int armor = 0;
+        if (entity instanceof IronGolem) {
+            metal = Math.max(metal, InnateMetalArmor.IRON_GOLEM_ARMOR.metalArmorPieces());
+            ferro = Math.max(ferro, InnateMetalArmor.IRON_GOLEM_ARMOR.ferromagneticArmorPieces());
+            armor = Math.max(armor, InnateMetalArmor.IRON_GOLEM_ARMOR.armorValue());
+        }
+        if (entity instanceof CopperGolem) {
+            metal = Math.max(metal, InnateMetalArmor.COPPER_GOLEM_ARMOR.metalArmorPieces());
+            ferro = Math.max(ferro, InnateMetalArmor.COPPER_GOLEM_ARMOR.ferromagneticArmorPieces());
+            armor = Math.max(armor, InnateMetalArmor.COPPER_GOLEM_ARMOR.armorValue());
+        }
+        for (InnateMetalArmorRule rule : INNATE_METAL_ARMOR_RULES) {
+            if (rule.matcher().test(entity)) {
+                InnateMetalArmor matched = rule.armor();
+                metal = Math.max(metal, matched.metalArmorPieces());
+                ferro = Math.max(ferro, matched.ferromagneticArmorPieces());
+                armor = Math.max(armor, matched.armorValue());
+            }
+        }
+        if (metal == 0 && ferro == 0 && armor == 0) {
+            return InnateMetalArmor.NONE;
+        }
+        return new InnateMetalArmor(metal, ferro, armor);
+    }
+
+    /** 模组内部使用的等效护甲值（不篡改实体属性；铁/铜傀儡按全身铁/铜甲计入，且不低于实体实际护甲值） */
+    public static int effectiveArmorValue(LivingEntity entity) {
+        if (entity == null) {
+            return 0;
+        }
+        return Math.max(entity.getArmorValue(), innateMetalArmor(entity).armorValue());
+    }
+
+    private static boolean isHumanoidArmorSlot(EquipmentSlot slot) {
+        return slot == EquipmentSlot.HEAD
+                || slot == EquipmentSlot.CHEST
+                || slot == EquipmentSlot.LEGS
+                || slot == EquipmentSlot.FEET;
+    }
+
     /**
-     * 玩家身上有几件「金属装备」—— 四个护甲位 + 主副手，每件算 1。
+     * 玩家/生物身上有几件「金属装备」—— 四个护甲位（含傀儡等天生等效金属甲）+ 主副手，每件算 1。
      *
      * <p>作者给出的例子：全套铁甲 = 4 点/刻，再拿把铁剑 = 5 点/刻。</p>
      */
     public static int countMetalEquipment(LivingEntity entity) {
-        int count = 0;
+        if (entity == null) {
+            return 0;
+        }
+        int armorMetal = 0;
+        int otherMetal = 0;
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             ItemStack stack = entity.getItemBySlot(slot);
             if (isMetalEquipment(stack)) {
-                count++;
+                if (isHumanoidArmorSlot(slot)) {
+                    armorMetal++;
+                } else {
+                    otherMetal++;
+                }
             }
         }
-        return count;
+        int innateMetal = innateMetalArmor(entity).metalArmorPieces();
+        return Math.max(armorMetal, innateMetal) + otherMetal;
     }
 
     /**
      * 玩家/生物身上有几件「铁磁性装备」—— 磁吸目标只认这一类
-     * （判据是 {@link #FERROMAGNETIC_EQUIPMENT_KEYWORDS}：铁、钴、镍、钢、锁链、下界合金等）。
+     * （判据是 {@link #FERROMAGNETIC_EQUIPMENT_KEYWORDS}：铁、钴、镍、钢、锁链、下界合金等；铁傀儡等效 4 件，铜傀儡 0 件）。
      *
      * <p><b>只看物品注册名，不要求能穿戴</b>：护甲、工具、武器一视同仁 ——
      * 铁镐铁铲铁剑都会让球偏过去（作者指定「只要是金属工具就要识别」）。</p>
      */
     public static int countFerromagneticEquipment(LivingEntity entity) {
-        int count = 0;
+        if (entity == null) {
+            return 0;
+        }
+        int armorFerro = 0;
+        int otherFerro = 0;
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             if (isFerromagneticEquipment(entity.getItemBySlot(slot))) {
-                count++;
+                if (isHumanoidArmorSlot(slot)) {
+                    armorFerro++;
+                } else {
+                    otherFerro++;
+                }
             }
         }
-        return count;
+        int innateFerro = innateMetalArmor(entity).ferromagneticArmorPieces();
+        return Math.max(armorFerro, innateFerro) + otherFerro;
     }
 
     /**

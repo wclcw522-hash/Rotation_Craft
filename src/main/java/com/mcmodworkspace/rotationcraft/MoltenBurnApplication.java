@@ -53,7 +53,7 @@ public final class MoltenBurnApplication {
 
         MobEffectInstance old = event.getOldEffectInstance();
         int current = (old == null) ? added.getAmplifier() : Math.max(old.getAmplifier(), added.getAmplifier());
-        int armorTiers = Math.max(0, (int) (target.getArmorValue() / MoltenBurnEffect.ARMOR_PER_LEVEL));
+        int armorTiers = Math.max(0, (int) (BallProspecting.effectiveArmorValue(target) / MoltenBurnEffect.ARMOR_PER_LEVEL));
         added.amplifier = Math.min(current + armorTiers, MoltenBurnEffect.MAX_AMPLIFIER);
     }
 }

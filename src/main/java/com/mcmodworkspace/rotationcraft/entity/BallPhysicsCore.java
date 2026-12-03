@@ -2750,7 +2750,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         // 而**敌怪扔出的球不伤敌怪** —— 怪物互相残杀不算「善良」。
         //
         // 阵营用原版的 {@link Enemy} 接口划分：僵尸 / 骷髅 / 苦力怕 / 掠夺者实现它，
-        // 中立（猪 / 末影人）与友好（村民 / 铁傀儡）不实现 ——
+        // 中立（猪 / 末影人 / 铁傀儡）与友好（村民 / 铜傀儡）不实现 ——
         // 比按 MobCategory 分类更准，也自动涵盖其它模组添加的生物。
         // ⚠️ 前提是**还知道发射者是谁**。发射者已经消失时（典型的：持球苦力怕扔完球
         //    当场自爆，球的主人 UUID 查不到了）无从判断「是不是自己人」——
@@ -3995,7 +3995,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
      * 发射者与命中目标是不是「同一阵营」。
      *
      * <p>划分依据是原版的 {@link Enemy} 接口 —— 它是「敌对生物」的标记接口：
-     * {@code Monster} 与 {@code Piglin} 系都实现它，而动物、村民、铁傀儡不实现。</p>
+     * {@code Monster} 与 {@code Piglin} 系都实现它，而动物、村民、铁傀儡、铜傀儡不实现。</p>
      *
      * <ul>
      *   <li>发射者是敌怪 → 命中敌怪算同阵营（不伤害）</li>
@@ -4030,6 +4030,9 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
      * <b>怪物持有球时照旧锁玩家</b> —— 那正是它存在的意义。</p>
      */
     private boolean isWisdomTarget(LivingEntity entity) {
+        if (entity instanceof net.minecraft.world.entity.animal.golem.CopperGolem) {
+            return false;
+        }
         if (entity instanceof Enemy) {
             return true;
         }

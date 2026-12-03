@@ -5,6 +5,16 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.18 —— 铁傀儡视为全身铁甲中立生物、铜傀儡视为全身铜甲友好生物（2026-12-04）
+
+### 本版改的
+
+**① 铁傀儡与铜傀儡等效全身金属护甲、阵营归类及联动接口**（BallProspecting / BallIlluminate / BallPhysicsCore / MoltenBurnApplication / RedstonePulse）
+
+- 在 `BallProspecting` 新增 `InnateMetalArmor`、`effectiveArmorValue` 与联动注册接口 `registerInnateMetalArmor`：铁傀儡视为全身铁甲（`4` 件金属装备、`4` 件铁磁性装备、等效护甲值 `15`），铜傀儡视为全身铜甲（`4` 件金属装备、`0` 件铁磁性装备、等效护甲值 `10`），全面接入【感应】积热/加热、【熔融物烧伤】时长与等级、【磁性】偏航、【磁吸】拖拽、【脉冲】与【引雷 120】
+- 在 `BallIlluminate` 中将铁傀儡从友好名单移出归为中立（无仇恨黄色、有仇恨红色），将铜傀儡加入友好名单（蓝色）
+- 在 `BallPhysicsCore.isWisdomTarget` 中明确排除铜傀儡（【智慧 x】不锁定友好生物），铁傀儡保持仅在处于仇恨目标状态时视为锁定目标
+
 ## 1.2.2.17 —— 收紧球与锤头准星拾取盒并同步缩放球客户端碰撞箱（2026-12-04）
 
 ### 本版改的

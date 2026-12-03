@@ -8,7 +8,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
-import net.minecraft.world.entity.animal.golem.IronGolem;
+import net.minecraft.world.entity.animal.golem.CopperGolem;
 import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
@@ -209,8 +209,8 @@ public final class BallIlluminate {
      * <ul>
      *   <li><b>红</b>：实现了 {@link Enemy} 的敌对生物，或任何<b>当前有攻击目标</b>的生物
      *       （后者就是「有仇恨的中立生物」，比如被打过的猪）</li>
-     *   <li><b>蓝</b>：村民及其变体、铁傀儡、雪傀儡、已驯服的宠物、玩家</li>
-     *   <li><b>黄</b>：其余（猪、牛、羊、流浪商人这类中立）</li>
+     *   <li><b>蓝</b>：村民及其变体、铜傀儡、雪傀儡、已驯服的宠物、玩家</li>
+     *   <li><b>黄</b>：其余（猪、牛、羊、流浪商人、无仇恨铁傀儡这类中立）</li>
      * </ul>
      */
     public static int factionColor(LivingEntity entity) {
@@ -226,9 +226,9 @@ public final class BallIlluminate {
         return COLOR_NEUTRAL;
     }
 
-    /** 友好生物 —— 原版没有统一接口，按「会不会主动帮玩家 / 是不是自己人」列出来 */
-    private static boolean isFriendly(LivingEntity entity) {
-        if (entity instanceof AbstractVillager || entity instanceof IronGolem || entity instanceof SnowGolem) {
+    /** 友好生物 —— 原版没有统一接口，按「会不会主动帮玩家 / 是不是自己人」列出来（铜傀儡归为友好，铁傀儡归为中立） */
+    public static boolean isFriendly(LivingEntity entity) {
+        if (entity instanceof AbstractVillager || entity instanceof CopperGolem || entity instanceof SnowGolem) {
             return true;
         }
         if (entity instanceof TamableAnimal tamable && tamable.isTame()) {

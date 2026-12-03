@@ -87,7 +87,7 @@ public final class RedstonePulse {
             }
 
             int metal = BallProspecting.countMetalEquipment(target);
-            int armor = target.getArmorValue();
+            int armor = BallProspecting.effectiveArmorValue(target);
 
             // 不合格：既没有金属装备，护甲值也没超过 20 —— 完全不受影响
             if (metal <= 0 && armor <= ARMOR_TO_QUALIFY) {
