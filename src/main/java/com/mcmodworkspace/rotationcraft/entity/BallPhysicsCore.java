@@ -2292,20 +2292,35 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         // 那个 **+1** 是有意的 —— 让**没穿金属的生物也会被拽**，只是弱一半；
         // 而穿得越多拽得越狠，正好和「金属越多的东西越受磁场影响」对上。
         //
+        // ⚠️ 使用**球心到目标碰撞箱最近点**的向量，并用 dist 限幅（作者 2026-12-04 反馈修复）：
+        //    原来用 `self.subtract(living.position())`（生物脚底坐标），打大体型怪的胸口/头部时
+        //    向量严重朝上，会把铁傀儡之类的大体型生物直接吸飞导致球打空。
+        //    改用碰撞箱最近点后，球在目标身高范围内飞过时竖直分量为 0，同时防过冲。
+        //
         // ⚠️ 掷出者本人排除在外 —— 和「球不烤自己的主人」同一条规矩，
         //    否则穿着一身铁甲扔铁球，会把自己一起拽飞。
+        Vec3 selfCenter = this.getBoundingBox().getCenter();
+        double magnetRadius = profile.magnetRadius();
+        double radiusSqr = magnetRadius * magnetRadius;
         List<LivingEntity> pulled = level.getEntitiesOfClass(LivingEntity.class,
-                this.getBoundingBox().inflate(profile.magnetRadius()),
+                this.getBoundingBox().inflate(magnetRadius),
                 living -> living.isAlive() && living != this.getOwner());
         for (LivingEntity living : pulled) {
-            Vec3 toSelf = self.subtract(living.position());
-            if (toSelf.lengthSqr() < 1.0E-6D) {
+            AABB box = living.getBoundingBox();
+            double cx = Mth.clamp(selfCenter.x, box.minX, box.maxX);
+            double cy = Mth.clamp(selfCenter.y, box.minY, box.maxY);
+            double cz = Mth.clamp(selfCenter.z, box.minZ, box.maxZ);
+            Vec3 toSelf = selfCenter.subtract(cx, cy, cz);
+            double distSqr = toSelf.lengthSqr();
+            if (distSqr < 1.0E-6D || distSqr > radiusSqr) {
                 continue;
             }
+            double dist = Math.sqrt(distSqr);
             // ⚠️ 这里必须是浮点除法（/ 2.0D）。写成 (metal + 1) / 2 会被整数截断，
             //    穿 2 件和穿 1 件算出来一样，系数表整个失真。
             double factor = (BallProspecting.countMetalEquipment(living) + 1) / 2.0D;
-            living.setDeltaMovement(toSelf.normalize().scale(pull * factor));
+            double pullSpeed = Math.min(pull * factor, dist);
+            living.setDeltaMovement(toSelf.scale(pullSpeed / dist));
         }
     }
 
