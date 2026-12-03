@@ -342,7 +342,7 @@ public final class BallThunder {
         if ("lightning_rod".equals(path)) {
             return SCORE_CONDUCTOR;
         }
-        if (isCopperBlock(path)) {
+        if (isCopperBlock(state)) {
             return SCORE_COPPER_BLOCK;
         }
         // 其它方块也在候选里，但分值最低（作者指定）
@@ -350,14 +350,10 @@ public final class BallThunder {
     }
 
     /**
-     * 是不是铜制方块。
-     *
-     * <p>用方块 id 的名字前缀判断 —— 原版铜系成员很多（铜块 / 切制铜 / 铜格栅 /
-     * 铜灯 / 铜门 / 铜栏杆 / 各种氧化阶段……），逐个枚举容易漏，
-     * 而它们的 id 一律以 {@code copper} 或氧化前缀开头。</p>
+     * 是不是铜制方块（数据包标签优先，名称含 copper 兜底）。
      */
-    private static boolean isCopperBlock(String path) {
-        return path.contains("copper");
+    private static boolean isCopperBlock(BlockState state) {
+        return state.is(ModTags.Blocks.COPPER_CONDUCTORS) || blockPath(state).contains("copper");
     }
 
     /** 方块 id 的路径部分（如 minecraft:copper_block → copper_block） */

@@ -776,6 +776,9 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
     /** 上次扫描到的范围内生物（含玩家；每 SCAN_INTERVAL 刻刷新一次） */
     private List<LivingEntity> nearbyEntities = List.of();
 
+    /** 上次扫描到的范围内非生物金属感应目标（掷出的金属球、金属流星锤锤头、联动金属实体等） */
+    private List<Entity> nearbyExtraSenseEntities = List.of();
+
     /** 上次扫描到的金属矿物位置（每刻给它们升温） */
     private List<BlockPos> nearbyOres = List.of();
 
@@ -1852,7 +1855,13 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         // ===== 【滚雪球 N】子球维护（作者 2026-11-27）=====
         // ⚠️ 必须在 **ballTickPost**（每刻都跑），不能放 rollTraitsOnce（每颗球只跑一次）。
         //    放在这里是因为位置与速度都已是本刻最终值，子球绕转的平面才跟得上母球真实方向。
-        if (this instanceof BallProjectile selfBall && !(this instanceof FlailHeadEntity)) {
+        //
+        // ⚠️⚠️ **锤头也要走这条路**（作者 2026-12-03 报「冰流星锤的【滚雪球】子球不显示」）。
+        //    原来这里写了 `&& !(this instanceof FlailHeadEntity)`，于是锤头整条子球逻辑被跳过 ——
+        //    但 `impactDamage()` 里的 `snowballBonusDamage()` **没有**排除锤头，
+        //    所以出现「伤害叠加生效、子球却一个都不显示」的割裂状态。
+        //    锤头同样携带词条（getItem() 暴露内嵌球），理所应当也有子球。
+        if (this instanceof BallProjectile selfBall) {
             com.mcmodworkspace.rotationcraft.BallSnowballRoller.tick(selfBall);
         }
 
@@ -4122,10 +4131,18 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
                     .toList();
             // 磁吸偏转的候选：只有进入 PULL_RADIUS 的才有资格（矿物与生物同一条赛道）。
             // 投掷者本人排除在外 —— 自己扔的球不该往自己身上拐。
-            //
-            // ⚠️ 这里排除的只是「不给磁吸当目标」；**他的金属装备仍然算进球的积热**
-            //    （见下面「球自身热量」那一段，作者 2026-10-09 指定）。
             Entity owner = this.getOwner();
+            this.nearbyExtraSenseEntities = serverLevel.getEntitiesOfClass(Entity.class,
+                            this.getBoundingBox().inflate(BallProspecting.RADIUS))
+                    .stream()
+                    .filter(e -> e != this
+                            && e != owner
+                            && !e.isRemoved()
+                            && !(e instanceof LivingEntity)
+                            && !(e instanceof ItemEntity)
+                            && e.getBoundingBox().distanceToSqr(this.position()) <= senseRangeSqr
+                            && BallProspecting.senseHeatFromEntity(e) > 0)
+                    .toList();
             List<LivingEntity> candidates = this.nearbyEntities.stream()
                     .filter(e -> e != owner)
                     .toList();
@@ -4147,28 +4164,20 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         // 玩家与生物热量：先把范围内的目标加热（衰退由 BallHeatHandler 统一处理）
         this.heatNearbyEntities(serverLevel);
 
-        // ===== 球自身热量：**双向叠加**（作者 2026-10-08 指定）=====
-        //
-        // 两个来源加在一起：
-        //   · 附近的**金属方块**：每格每刻 +1
-        //   · 附近的**生物**：按它身上的金属装备件数给，与「生物那边被加热的速度」完全一致
-        //     （生物侧是 heatNearbyEntities 里每件 +1，这边镜像过来，所以是双向等速的）
-        //
-        // 之前只算了方块那一半 —— 球擦着一身铁甲的玩家飞过去，球自己一点热都不积，
-        // 那套「热是双向的」就只成立了一半。
-        //
-        // ⚠️ **掷出者本人的装备也算**（作者 2026-10-09 指定）：
-        //    他身上的盔甲会让这颗球按**正常效率**积热 —— 自己扔出去的球，
-        //    起飞那一段就能蹭到自己的一身甲，不必先飞到别人身边。
-        //    但**他自己不会被这颗球加热**（对称的那一半仍然排除他，
-        //    见 heatNearbyEntities 里的 `living == owner` 判断）。
-        //    原来这里是「两侧都排除掷出者」，所以自己扔的球永远蹭不到自己的装备。
+        // ===== 球自身热量：附近金属方块 + 非掷出者生物装备/手持金属球 + 掷出金属球/金属实体 =====
         int heatFromEntities = 0;
+        Entity senseOwner = this.getOwner();
         for (LivingEntity nearby : this.nearbyEntities) {
-            if (!nearby.isAlive() || nearby.isRemoved() || nearby.level() != serverLevel) {
+            if (!nearby.isAlive() || nearby.isRemoved() || nearby.level() != serverLevel || nearby == senseOwner) {
                 continue;
             }
-            heatFromEntities += BallProspecting.countMetalEquipment(nearby);
+            heatFromEntities += BallProspecting.senseHeatFromEntity(nearby);
+        }
+        for (Entity extra : this.nearbyExtraSenseEntities) {
+            if (extra == this || extra == senseOwner || extra.isRemoved() || extra.level() != serverLevel) {
+                continue;
+            }
+            heatFromEntities += BallProspecting.senseHeatFromEntity(extra);
         }
 
         int totalGain = this.nearbyMetalBlocks + heatFromEntities;

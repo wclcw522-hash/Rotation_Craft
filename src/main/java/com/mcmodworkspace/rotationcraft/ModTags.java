@@ -5,6 +5,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
 
 /**
  * 「旋转工艺」的标签定义 —— 本模组「球」这个大类的数据层身份。
@@ -64,18 +65,59 @@ public final class ModTags {
         public static final TagKey<Item> FRAGMENTS_QUARTER =
                 TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "fragments/quarter"));
 
+        // ===== 金属识别扩展标签（供数据包与联动模组零代码补充）=====
 
+        /** 金属装备/物品补充标签：加入此标签的物品视为可被加热与触发脉冲的金属装备 */
+        public static final TagKey<Item> METAL_ITEMS =
+                TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "metal_items"));
+
+        /** 金属球补充标签：加入此标签的球视为可为【感应】积热的金属球 */
+        public static final TagKey<Item> METAL_BALLS =
+                TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "metal_balls"));
+
+        /** 铁磁性物品补充标签：加入此标签的装备/物品视为可触发【磁性】偏航 */
+        public static final TagKey<Item> FERROMAGNETIC_ITEMS =
+                TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "ferromagnetic_items"));
+
+    }
+
+    /** 方块标签集合（供金属矿物、储存块、铜导体联动扩展） */
+    public static final class Blocks {
+
+        private Blocks() {
+        }
+
+        /** {@code #rotation_craft:metal_ores} —— 金属矿物补充标签 */
+        public static final TagKey<Block> METAL_ORES =
+                TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "metal_ores"));
+
+        /** {@code #rotation_craft:ferromagnetic_ores} —— 铁磁性矿物补充标签 */
+        public static final TagKey<Block> FERROMAGNETIC_ORES =
+                TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "ferromagnetic_ores"));
+
+        /** {@code #rotation_craft:metal_storage_blocks} —— 金属储存块补充标签 */
+        public static final TagKey<Block> METAL_STORAGE_BLOCKS =
+                TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "metal_storage_blocks"));
+
+        /** {@code #rotation_craft:copper_conductors} —— 铜制方块/导体补充标签 */
+        public static final TagKey<Block> COPPER_CONDUCTORS =
+                TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "copper_conductors"));
     }
 
     /**
      * <b>实体类型标签</b>（作者 2026-10-11 指定）。
      *
-     * <p>这里只放一个「可持球生物」—— 给<b>联动</b>用的口子。</p>
+     * <p>这里放「可持球生物」与「金属实体」—— 给<b>联动</b>用的口子。</p>
      */
     public static final class EntityTypes {
 
         private EntityTypes() {
         }
+
+        /** {@code #rotation_craft:metal_entities} —— 本身为金属材质的实体补充标签 */
+        public static final TagKey<EntityType<?>> METAL_ENTITIES = TagKey.create(
+                Registries.ENTITY_TYPE,
+                Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "metal_entities"));
 
         /**
          * <b>可持球生物</b> —— 会捡球 / 接球 / 用球的生物。

@@ -1,5 +1,6 @@
 package com.mcmodworkspace.rotationcraft;
 
+import com.mcmodworkspace.rotationcraft.entity.BallProjectile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.Direction;
@@ -7,8 +8,10 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -20,8 +23,14 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * 【感应】/【磁性】—— 「雪球？（铁粒）」的特殊能力。
@@ -125,14 +134,71 @@ public final class BallProspecting {
      *
      * <p><b>不填也照样跑</b>：主判据是下面的注册名关键字。</p>
      */
-    public static final TagKey<Block> FERROMAGNETIC_TAG = TagKey.create(
-            Registries.BLOCK,
-            Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "ferromagnetic_ores"));
+    public static final TagKey<Block> FERROMAGNETIC_TAG = ModTags.Blocks.FERROMAGNETIC_ORES;
 
     /** 金属矿物的补充标签：给「是金属但没接熔炼配方、命名也不合惯例」的方块显式声明 */
-    public static final TagKey<Block> EXTRA_METAL_TAG = TagKey.create(
-            Registries.BLOCK,
-            Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "metal_ores"));
+    public static final TagKey<Block> EXTRA_METAL_TAG = ModTags.Blocks.METAL_ORES;
+
+    /** 运行时注册的金属识别扩展口（供联动模组在初始化阶段追加，保留既有逻辑零改动） */
+    private static final Set<String> EXTRA_METAL_ITEM_KEYWORDS = ConcurrentHashMap.newKeySet();
+    private static final Set<String> EXTRA_FERROMAGNETIC_KEYWORDS = ConcurrentHashMap.newKeySet();
+    private static final List<Predicate<ItemStack>> METAL_ITEM_RULES = new CopyOnWriteArrayList<>();
+    private static final List<Predicate<ItemStack>> METAL_BALL_RULES = new CopyOnWriteArrayList<>();
+    private static final List<BiPredicate<ServerLevel, BlockState>> METAL_BLOCK_RULES = new CopyOnWriteArrayList<>();
+    private static final List<Predicate<BlockState>> METAL_STORAGE_BLOCK_RULES = new CopyOnWriteArrayList<>();
+    private static final List<ToIntFunction<Entity>> ENTITY_SENSE_HEAT_PROVIDERS = new CopyOnWriteArrayList<>();
+
+    /** 注册额外金属物品关键字（小写匹配物品注册名） */
+    public static void registerMetalItemKeyword(String keyword) {
+        if (keyword != null && !keyword.isBlank()) {
+            EXTRA_METAL_ITEM_KEYWORDS.add(keyword.trim().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /** 注册额外铁磁性关键字（同时影响方块与装备识别，并自动刷新方块缓存） */
+    public static void registerFerromagneticKeyword(String keyword) {
+        if (keyword != null && !keyword.isBlank()) {
+            EXTRA_FERROMAGNETIC_KEYWORDS.add(keyword.trim().toLowerCase(Locale.ROOT));
+            clearCache();
+        }
+    }
+
+    /** 注册额外金属装备/掉落物判定规则（用于【感应】与【磁吸】等金属装备口径） */
+    public static void registerMetalItemRule(Predicate<ItemStack> rule) {
+        if (rule != null) {
+            METAL_ITEM_RULES.add(rule);
+        }
+    }
+
+    /** 注册额外金属球判定规则（用于【感应】识别掷出或手持的金属球） */
+    public static void registerMetalBallRule(Predicate<ItemStack> rule) {
+        if (rule != null) {
+            METAL_BALL_RULES.add(rule);
+        }
+    }
+
+    /** 注册额外金属方块判定规则（追加后清理方块缓存以保证即时生效） */
+    public static void registerMetalBlockRule(BiPredicate<ServerLevel, BlockState> rule) {
+        if (rule != null) {
+            METAL_BLOCK_RULES.add(rule);
+            clearCache();
+        }
+    }
+
+    /** 注册额外金属储存块判定规则（追加后清理方块缓存以保证即时生效） */
+    public static void registerMetalStorageBlockRule(Predicate<BlockState> rule) {
+        if (rule != null) {
+            METAL_STORAGE_BLOCK_RULES.add(rule);
+            clearCache();
+        }
+    }
+
+    /** 注册额外实体【感应】热量提供器（返回值 &gt; 0 时叠加到附近球的热量增量中） */
+    public static void registerEntitySenseHeatProvider(ToIntFunction<Entity> provider) {
+        if (provider != null) {
+            ENTITY_SENSE_HEAT_PROVIDERS.add(provider);
+        }
+    }
 
     /**
      * 铁磁性关键字（全小写、按子串匹配方块注册名）—— <b>零配置直接生效的主力</b>。
@@ -321,6 +387,14 @@ public final class BallProspecting {
                             .orElse(false);
                 }
             }
+            if (!result) {
+                for (BiPredicate<ServerLevel, BlockState> rule : METAL_BLOCK_RULES) {
+                    if (rule.test(level, state)) {
+                        result = true;
+                        break;
+                    }
+                }
+            }
         }
 
         METAL_CACHE.put(state, result);
@@ -335,9 +409,7 @@ public final class BallProspecting {
      * 数据包往 {@code #rotation_craft:metal_storage_blocks} 里塞什么，什么就按储存块处理。
      * 下面的注册名匹配只作为原版兜底。</p>
      */
-    private static final TagKey<Block> METAL_STORAGE_TAG =
-            TagKey.create(net.minecraft.core.registries.Registries.BLOCK,
-                    Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "metal_storage_blocks"));
+    public static final TagKey<Block> METAL_STORAGE_TAG = ModTags.Blocks.METAL_STORAGE_BLOCKS;
     /**
      * 铜储存块家族的正则。
      *
@@ -372,7 +444,15 @@ public final class BallProspecting {
         if (path.equals("iron_block") || path.equals("gold_block") || path.equals("netherite_block")) {
             return true;
         }
-        return COPPER_STORAGE_PATTERN.matcher(path).matches();
+        if (COPPER_STORAGE_PATTERN.matcher(path).matches()) {
+            return true;
+        }
+        for (Predicate<BlockState> rule : METAL_STORAGE_BLOCK_RULES) {
+            if (rule.test(state)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -461,13 +541,13 @@ public final class BallProspecting {
         return false;
     }
 
-    /** 这格方块是不是铁磁性矿物（标签优先，注册名关键字兜底） */
+    /** 这格方块是不是铁磁性矿物（标签优先，注册名关键字与联动关键字兜底） */
     public static boolean isFerromagnetic(BlockState state) {
         if (state.is(FERROMAGNETIC_TAG)) {
             return true;
         }
         String path = state.getBlock().builtInRegistryHolder().key().identifier().getPath();
-        return containsAny(path, FERROMAGNETIC_KEYWORDS);
+        return containsAny(path, FERROMAGNETIC_KEYWORDS) || containsAny(path, EXTRA_FERROMAGNETIC_KEYWORDS);
     }
 
     /**
@@ -620,17 +700,118 @@ public final class BallProspecting {
         //    现象就是作者报的「拿手里的球互相干扰、还造成伤害」。
         //
         //    球是**弹药**，不是「贴着自己的金属盔甲」，本来就不该进这个判据。
-        if (BallAmmo.isBall(stack)
+        if (stack.isEmpty()
+                || BallAmmo.isBall(stack)
                 || stack.is(Items.LEAD)
                 || stack.has(net.minecraft.core.component.DataComponents.FOOD)) {
             return false;
         }
-        return !stack.isEmpty() && containsAny(itemPath(stack), METAL_EQUIPMENT_KEYWORDS);
+        if (stack.is(ModTags.Items.METAL_ITEMS)) {
+            return true;
+        }
+        String path = itemPath(stack);
+        if (containsAny(path, METAL_EQUIPMENT_KEYWORDS) || containsAny(path, EXTRA_METAL_ITEM_KEYWORDS)) {
+            return true;
+        }
+        for (Predicate<ItemStack> rule : METAL_ITEM_RULES) {
+            if (rule.test(stack)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 这件东西算不算「铁磁性」—— 决定它能不能把球吸过去 */
     public static boolean isFerromagneticEquipment(ItemStack stack) {
-        return !stack.isEmpty() && containsAny(itemPath(stack), FERROMAGNETIC_EQUIPMENT_KEYWORDS);
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (stack.is(ModTags.Items.FERROMAGNETIC_ITEMS)) {
+            return true;
+        }
+        String path = itemPath(stack);
+        return containsAny(path, FERROMAGNETIC_EQUIPMENT_KEYWORDS) || containsAny(path, EXTRA_FERROMAGNETIC_KEYWORDS);
+    }
+
+    /** 这件球类物品（或内嵌着球的流星锤）算不算「金属球」 —— 供【感应】识别掷出或手持的金属球 */
+    public static boolean isMetalBall(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (FlailItem.isFlail(stack)) {
+            stack = FlailItem.ballOf(stack);
+            if (stack.isEmpty()) {
+                return false;
+            }
+        }
+        if (!BallAmmo.isBall(stack)) {
+            return false;
+        }
+        if (stack.is(ModTags.Items.METAL_BALLS)) {
+            return true;
+        }
+        for (Predicate<ItemStack> rule : METAL_BALL_RULES) {
+            if (rule.test(stack)) {
+                return true;
+            }
+        }
+        if (stack.is(ModItems.COMBO_BALL.get())) {
+            List<Integer> indexes = BallFragments.parseIndexes(
+                    stack.getOrDefault(ModComponents.COMBO_SOURCES.get(), ""));
+            List<Item> sources = BallFragments.sources();
+            for (int idx : indexes) {
+                if (idx >= 0 && idx < sources.size() && isMetalBall(new ItemStack(sources.get(idx)))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        String path = itemPath(stack);
+        return containsAny(path, METAL_EQUIPMENT_KEYWORDS) || containsAny(path, EXTRA_METAL_ITEM_KEYWORDS);
+    }
+
+    /** 统计生物主手 / 副手所持有的金属球（含内嵌金属球的流星锤），按槽位计件 */
+    public static int countHeldMetalBalls(LivingEntity entity) {
+        int count = 0;
+        if (isMetalBall(entity.getItemBySlot(EquipmentSlot.MAINHAND))) {
+            count++;
+        }
+        if (isMetalBall(entity.getItemBySlot(EquipmentSlot.OFFHAND))) {
+            count++;
+        }
+        return count;
+    }
+
+    /**
+     * 计算指定实体在半径 7 格内能为附近【感应】球提供的基础热量（每刻，未乘效率与感应倍率）。
+     *
+     * <p>包含：联动注册回调、生物身上的金属装备与手持金属球、掷出的金属球/金属流星锤锤头，
+     * 以及 {@code #rotation_craft:metal_entities} 标签实体。</p>
+     */
+    @SuppressWarnings("deprecation")
+    public static int senseHeatFromEntity(Entity entity) {
+        if (entity == null || entity.isRemoved()) {
+            return 0;
+        }
+        int total = 0;
+        for (ToIntFunction<Entity> provider : ENTITY_SENSE_HEAT_PROVIDERS) {
+            int extra = provider.applyAsInt(entity);
+            if (extra > 0) {
+                total += extra;
+            }
+        }
+        boolean taggedMetal = entity.getType().builtInRegistryHolder().is(ModTags.EntityTypes.METAL_ENTITIES);
+        if (entity instanceof LivingEntity living) {
+            total += countMetalEquipment(living) + countHeldMetalBalls(living);
+            if (taggedMetal) {
+                total += 1;
+            }
+            return total;
+        }
+        if ((entity instanceof BallProjectile ball && isMetalBall(ball.getItem())) || taggedMetal) {
+            total += 1;
+        }
+        return total;
     }
 
     /**
@@ -667,6 +848,15 @@ public final class BallProspecting {
     }
 
     private static boolean containsAny(String path, String[] keywords) {
+        for (String keyword : keywords) {
+            if (path.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsAny(String path, Iterable<String> keywords) {
         for (String keyword : keywords) {
             if (path.contains(keyword)) {
                 return true;

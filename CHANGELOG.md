@@ -5,6 +5,107 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.15 —— 完善【感应】金属球/手持金属球识别、排除掷出者并预留金属联动接口（2026-12-03）
+
+### 本版改的
+
+**① 【感应 x】识别附近掷出的金属球与手持金属球**（BallProspecting / BallPhysicsCore）
+
+- 在 `BallProspecting` 新增 `isMetalBall`、`countHeldMetalBalls` 与 `senseHeatFromEntity`：识别掷出的金属球实体（含带金属碎片的组合球、内嵌金属球的流星锤锤头）以及附近其他生物主副手所持的金属球/金属流星锤（按槽位计件，每颗/每手提供基础 `+1/刻` 热量）
+- 【感应】全部热量与磁吸偏转作用排除掷出者本身，避免自己穿金属甲或持金属球时替自己扔出的球积热
+- 保持手持金属球仍不计入 `isMetalEquipment`，确保生物与玩家手里拿球不会被烤伤或触发满热【熔融物烧伤】
+
+**② 统一并预留金属识别的数据包与联动扩展接口**（ModTags / BallProspecting / BallThunder）
+
+- 在 `ModTags` 预留数据包扩展标签：物品侧 `metal_items` / `metal_balls` / `ferromagnetic_items`，方块侧 `metal_ores` / `ferromagnetic_ores` / `metal_storage_blocks` / `copper_conductors`，实体侧 `metal_entities`
+- 在 `BallProspecting` 预留线程安全的 Java 注册入口（`registerMetalItemKeyword`、`registerFerromagneticKeyword`、`registerMetalItemRule`、`registerMetalBallRule`、`registerMetalBlockRule`、`registerMetalStorageBlockRule`、`registerEntitySenseHeatProvider`），并在 `BallThunder` 接入 `COPPER_CONDUCTORS` 导体标签，零破坏现有老代码语义
+- 同步更新 `docs/热量系统.md`
+
+### 验证
+
+- 编译：`C:\mcbuild\07-NeoForge-26.2` 走 Gradle 9.8.0 编译 `BUILD SUCCESSFUL`
+- 产物：`[旋转工艺] Rotation_Craft-1.2.2.15.jar`，已部署至游戏 `mods/`、归档区 `dist/` 与 `GitHub/dist/`
+
+## 1.2.2.14 —— 冰流星锤的【滚雪球】子球不显示
+
+作者 2026-12-03：「冰流星锤（以及对应的组合流星锤）中【滚雪球x】的子球不显示但是有粒子效果，具体效果是否生效未知」
+
+### 根因：锤头被挡在子球逻辑之外，但伤害叠加没被挡
+
+`BallPhysicsCore` 的 `ballTickPost()` 里原本是：
+
+```java
+if (this instanceof BallProjectile selfBall && !(this instanceof FlailHeadEntity)) {
+    BallSnowballRoller.tick(selfBall);        // 锤头永远走不到
+}
+```
+
+而 `impactDamage()` 里这一句**没有**排除锤头：
+
+```java
+result += this.snowballBonusDamage();         // 锤头照样吃
+```
+
+于是出现作者看到的割裂状态：**子球一个都不显示，词条数值却在生效**。
+
+### 改法
+
+去掉 `&& !(this instanceof FlailHeadEntity)` —— 锤头同样携带词条
+（`getItem()` 暴露内嵌球），理所应当也有子球。
+
+### 生命周期核对
+
+- 锤头没有覆写 `isSettled()`，读的是 `SETTLED` entityData
+- 飞行中（SPIN / FLYING / RETURNING）为 `false` ⇒ 子球正常生成
+- 落地静止后变 `true` ⇒ `BallSnowballRoller` 的 `wanted` 不成立 ⇒ 子球自动清掉
+
+**验证**：编译 `BUILD SUCCESSFUL`；启动无崩溃、无资源拒绝；
+`[旋转工艺] Rotation_Craft 1.2.2.14` 正常加载；验证后已关闭 MC 与 cmd。
+## 1.2.2.13 —— 补冰球的流星锤物品贴图
+
+作者 2026-12-03：「冰流星锤物品贴图没有同步」
+
+### 缺什么
+
+`items/flail.json` 是两级 select：先用 `flail_bare` 判「收起态 / 展开态」，
+再按 `flail_key` 逐球选模型。它原来只列了 17 颗球，**冰球不在其中** ——
+所以冰球做成流星锤后，两个分支都落到 `fallback: flail_bare_iron` / `flail_iron`，
+显示成铁的。
+
+### 补了什么
+
+| 文件 | 说明 |
+|---|---|
+| `textures/item/flail/flail_ice.png` | 展开态（球 + 链条） |
+| `textures/item/flail_bare/flail_bare_ice.png` | 收起态（只有球） |
+| `models/item/flail_ice.json` | 指向 `flail/flail_ice` |
+| `models/item/flail_bare_ice.json` | 指向 `flail_bare/flail_bare_ice` |
+| `items/flail.json` | 两个分支各加 `{"when": "ice_ball", ...}` |
+
+**贴图生成**：锤上的球 = **那颗球自己的图标缩到 10×9**，不是重新着色。
+
+这是照着现有 17 颗球的规律反推出来的 —— 木 / 铁 / 青金石 / 回响……每一颗的
+`flail_bare_<key>.png` 都是**同一颗球的图标缩小版**（球图标 12×12 或 13×13 → 锤上 10×9），
+纹理与明暗全部继承，而不是「借别的球的形状再染色」。
+
+具体做法：
+
+1. **轮廓**取标准圆 10×9（与其它锤一致）
+2. **像素**按比例从 `ice_ball.png` 上采样 —— 拿的是冰球**自己的像素**
+   （实测取到的点如 R152 G197 B255、R163 G208 B255、R141 G183 B255）
+3. `flail_ice.png` 再叠加 `flail_wooden.png` 里球体之外的链条像素（17 个）
+
+**验证（只认逐像素）**：生成的球体 alpha 与 `flail_bare_wooden` **不一致数为 0**；
+`items/flail.json` 合法、`ice_ball` 出现 2 次（bare + 展开）。
+
+### 顺带核对：冰球四象限贴图已经是好的
+
+`a4110c4`（1.2.2.11）已经改过 `ice_ball_quarter_1..4` 与 `half_top`。
+本轮把工程与 GitHub HEAD 的这五张图逐对比了 MD5 —— **全部相同**，
+说明两边是同一份修复，不存在"我这边还留着旧错版"的问题。
+
+**验证**：编译 `BUILD SUCCESSFUL`；启动无崩溃、无资源拒绝、无模型加载失败；
+`[旋转工艺] Rotation_Craft 1.2.2.13` 正常加载；验证后已关闭 MC 与 cmd。
 ## 1.2.2.12 —— 修复流星锤剩 1 耐久错误瞬间收回及青金石锤头入水误触发回归（2026-12-03）
 
 ### 本版改的
