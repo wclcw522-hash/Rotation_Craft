@@ -3,16 +3,18 @@ package com.mcmodworkspace.rotationcraft.client;
 import com.mcmodworkspace.rotationcraft.entity.FlailHeadEntity;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.ThrownItemRenderState;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -61,11 +63,18 @@ public class FlailHeadRenderer extends ThrownItemRenderer<FlailHeadEntity> {
         return new FlailHeadRenderState();
     }
 
+    @Override
+    protected AABB getBoundingBoxForCulling(FlailHeadEntity entity) {
+        AABB box = super.getBoundingBoxForCulling(entity);
+        Entity owner = entity.getOwner();
+        if (owner != null && owner.level() == entity.level()) {
+            box = box.minmax(owner.getBoundingBox());
+        }
+        return box.inflate(1.0D);
+    }
+
     /**
-     * 抽取状态：把「线该画到哪」算成相对锤头的偏移。
-     *
-     * <p>线的另一端 = 掷出者的<b>主手位置</b>（作者规格：「一根时刻连接锤头与主手的白色线」）。
-     * 用主手而不是眼睛：手是玩家能看见的起点，眼睛在屏幕外，线会「从屏幕里冒出来」。</p>
+     * 抽取状态：把插值后的锤头端与掷出者手部端连成拴绳状态，并补充两端光照采样。
      */
     @Override
     public void extractRenderState(FlailHeadEntity entity, ThrownItemRenderState state, float partialTick) {
@@ -80,6 +89,9 @@ public class FlailHeadRenderer extends ThrownItemRenderer<FlailHeadEntity> {
         // 【潮涌】：锤头在水里时也要画那圈激流水纹（作者 2026-11-01）
         flailState.tidalSurge = entity.isTidalSurge();
         Vec3 surgeVelocity = entity.getDeltaMovement();
+        if (surgeVelocity.lengthSqr() <= 1.0E-6D) {
+            surgeVelocity = entity.position().subtract(entity.xo, entity.yo, entity.zo);
+        }
         if (surgeVelocity.lengthSqr() > 1.0E-6D) {
             flailState.surgeYaw = (float) (net.minecraft.util.Mth.atan2(surgeVelocity.x, surgeVelocity.z)
                     * 180.0D / Math.PI);
@@ -89,23 +101,32 @@ public class FlailHeadRenderer extends ThrownItemRenderer<FlailHeadEntity> {
         }
 
         Entity owner = entity.getOwner();
-        if (owner == null) {
-            flailState.hasLine = false;
+        if (owner == null || owner.level() != entity.level()) {
+            flailState.flailLeash = null;
             return;
         }
-        flailState.hasLine = true;
 
-        // 主手的世界坐标（按 partialTick 插值，避免线在高速移动时抖动）
-        double ox = owner.xo + (owner.getX() - owner.xo) * partialTick;
-        double oy = owner.yo + (owner.getY() - owner.yo) * partialTick
-                + owner.getBbHeight() * 0.6D;              // 抬到胸口高度，别从脚下冒出来
-        double oz = owner.zo + (owner.getZ() - owner.zo) * partialTick;
+        Vec3 headPos = entity.getPosition(partialTick);
+        Vec3 handPos = owner.getRopeHoldPosition(partialTick);
+        double dx = handPos.x - headPos.x;
+        double dz = handPos.z - headPos.z;
+        if (dx * dx + dz * dz < 1.0E-5D) {
+            handPos = handPos.add(0.005D, 0.0D, 0.0D);
+        }
 
-        // 拴绳的两端都用**相对锤头渲染原点**的坐标（submit 阶段 poseStack 已以锤头为原点）
-        Vec3 fromHead = new Vec3(ox, oy, oz).subtract(entity.position());
-        flailState.anchorX = (float) fromHead.x;
-        flailState.anchorY = (float) fromHead.y;
-        flailState.anchorZ = (float) fromHead.z;
+        BlockPos headBlock = BlockPos.containing(entity.getEyePosition(partialTick));
+        BlockPos ownerBlock = BlockPos.containing(owner.getEyePosition(partialTick));
+
+        var leash = new EntityRenderState.LeashState();
+        leash.offset = Vec3.ZERO;
+        leash.start = headPos;
+        leash.end = handPos;
+        leash.startBlockLight = this.getBlockLightLevel(entity, headBlock);
+        leash.endBlockLight = entity.level().getBrightness(LightLayer.BLOCK, ownerBlock);
+        leash.startSkyLight = this.getSkyLightLevel(entity, headBlock);
+        leash.endSkyLight = entity.level().getBrightness(LightLayer.SKY, ownerBlock);
+        leash.slack = !entity.isRopeTaut();
+        flailState.flailLeash = leash;
     }
 
     /**
@@ -166,19 +187,10 @@ public class FlailHeadRenderer extends ThrownItemRenderer<FlailHeadEntity> {
             poseStack.popPose();
         }
 
-        if (!(state instanceof FlailHeadRenderState flailState) || !flailState.hasLine) {
+        if (!(state instanceof FlailHeadRenderState flailState) || flailState.flailLeash == null) {
             return;
         }
 
-        // ===== 用**原版拴绳**渲染，而不是自己画直线 =====
-        //
-        // 作者 2026-10-19：「线太奇怪了，应该调用拴绳的代码连接掷出者和锤头」。
-        // 拴绳自带松弛下垂、纹理、光照，比自己手画的 1px 线自然得多。
-        //
-        // `OrderedSubmitNodeCollector.submitLeash(PoseStack, EntityRenderState.LeashState)`
-        // 的 LeashState 有两个关键点：
-        //   start / end —— **相对实体渲染原点**的坐标（poseStack 已在此原点）
-        //   slack       —— 是否允许下垂（拴绳的松弛效果）
         // ⚠️ 物品栈空了就别画绳（作者 2026-10-19 报「锤头消失只剩绳」）：
         //    回收完成那一瞬 `discard()` 已下发，但客户端这一帧还可能留着实体壳，
         //    此时 getItem() 为空 ⇒ 锤头本体不渲染、绳却照画。加这一道闸。
@@ -186,12 +198,7 @@ public class FlailHeadRenderer extends ThrownItemRenderer<FlailHeadEntity> {
             return;
         }
 
-        var leash = new net.minecraft.client.renderer.entity.state.EntityRenderState.LeashState();
-        leash.start = Vec3.ZERO;                                  // 锤头这端
-        leash.end = new Vec3(flailState.anchorX, flailState.anchorY, flailState.anchorZ);
-        leash.offset = Vec3.ZERO;
-        leash.slack = true;
-        collector.submitLeash(poseStack, leash);
+        collector.submitLeash(poseStack, flailState.flailLeash);
     }
 
 

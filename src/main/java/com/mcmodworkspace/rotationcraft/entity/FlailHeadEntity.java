@@ -3,6 +3,7 @@ package com.mcmodworkspace.rotationcraft.entity;
 import com.mcmodworkspace.rotationcraft.BallBehavior;
 import com.mcmodworkspace.rotationcraft.BallClusterTier;
 import com.mcmodworkspace.rotationcraft.BallExtraTraits;
+import com.mcmodworkspace.rotationcraft.BallWeight;
 import com.mcmodworkspace.rotationcraft.FlailItem;
 import com.mcmodworkspace.rotationcraft.ModComponents;
 import com.mcmodworkspace.rotationcraft.ModItems;
@@ -13,7 +14,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile;
 import net.minecraft.world.item.Item;
@@ -234,9 +237,40 @@ public class FlailHeadEntity extends BallProjectile {
     /** 上一次扣耐久所在的 tickCount —— 同 tick 重复碰撞不重复扣 */
     private int flailLastDamageTick = Integer.MIN_VALUE;
 
+    /** 客户端位置平滑插值处理器 */
+    private final InterpolationHandler interpolation = new InterpolationHandler(this, 2);
+
+    /** 回收过程中连续受阻卡住的刻数，用于判定极端封死地形时的平滑穿墙脱困 */
+    private int returnStuckTicks;
+
     public FlailHeadEntity(EntityType<? extends FlailHeadEntity> type, Level level) {
         super(type, level);
-        this.setNoGravity(true);   // SPIN 阶段不受重力；FLYING 时再放开
+        this.setNoGravity(true);   // SPIN 阶段不受重力；FLYING / RETURNING 时再放开
+    }
+
+    @Override
+    public InterpolationHandler getInterpolation() {
+        return this.interpolation;
+    }
+
+    @Override
+    public boolean shouldRenderAtSqrDistance(double distanceSqr) {
+        return distanceSqr < 96.0D * 96.0D || super.shouldRenderAtSqrDistance(distanceSqr);
+    }
+
+    /** 供客户端渲染判断绳子是否绷紧（绷紧时取消拴绳自然下垂） */
+    public boolean isRopeTaut() {
+        Stage current = this.stage();
+        if (current == Stage.RETURNING && this.isRetrieving()) {
+            return true;
+        }
+        if (current == Stage.FLYING) {
+            Entity owner = this.getOwner();
+            if (owner != null && owner.level() == this.level()) {
+                return this.position().distanceTo(owner.position()) >= this.maxRopeLength - 0.5D;
+            }
+        }
+        return false;
     }
 
     // ===== 同步与存档 =====
@@ -434,12 +468,21 @@ public class FlailHeadEntity extends BallProjectile {
     // ⚠️ 这里**故意不写 @Override**：javac 会报「Override 不是可重复的批注接口」
     //    （签名与 BallProjectile.tick() 完全一致，报错信息有误导性）。去掉不影响覆盖行为。
     public void tick() {
+        // 客户端只做平滑插值：消除与服务端物理打架及远距离闪烁抽搐
+        if (this.level().isClientSide()) {
+            this.setOldPosAndRot();
+            this.tickCount++;
+            this.interpolation.setInterpolationLength(this.stage() == Stage.SPIN ? 1 : 2);
+            this.interpolation.interpolate();
+            return;
+        }
+
         // 主人没了 / 超时：收场（任何阶段都要判）
-        if (!this.level().isClientSide() && !ownerAlive()) {
+        if (!ownerAlive()) {
             returnFlailAndDiscard();
             return;
         }
-        if (!this.level().isClientSide() && this.tickCount > MAX_HEAD_LIFE) {
+        if (this.tickCount > MAX_HEAD_LIFE) {
             returnFlailAndDiscard();
             return;
         }
@@ -448,23 +491,6 @@ public class FlailHeadEntity extends BallProjectile {
             this.storeAnchor(handAnchor(livingA));
         }
 
-        // ⚠️⚠️ **Entity 的基础 tick 必须跑**（作者 2026-10-23 报「转的时候抽搐」）。
-        //
-        //   SPIN / RETURNING 两段位置由公式算出，我原来只调了自己的 tickSpin / tickReturning，
-        //   完全跳过了 `super.tick()` —— 而 `Entity.tick()` 里有 `xo/yo/zo`（上一刻坐标）的更新，
-        //   客户端插值靠它算「这一帧该画在哪」。不更新就一直拿旧值插值，画面表现就是抽搐。
-        //
-        //   顺序也重要：先 `super.tick()` 再 `setPos` 覆盖位置 —— 反过来会被物理改掉。
-        // ⚠️⚠️ **SPIN / RETURNING 两段必须关掉方块碰撞**（作者 2026-10-30：
-        //   「收到脚边时会变得非常费劲，还会卡在方块上」）。
-        //
-        //   这两段的位置本来是每 tick 用公式/setPos 直接摆放的，但 super.tick() 里
-        //   跑的是球的完整物理 —— 会先做一遍方块碰撞解算把锤头推到方块表面，
-        //   再由 tickReturning 的 setPos 拽回来，两者每 tick 对着拉一次：
-        //   表现就是「越靠近人越吃力」+「贴着方块抖动/卡住」。
-        //
-        //   noPhysics 只跳过方块碰撞，xo/yo/zo 的更新照旧（客户端插值不受影响）。
-        //   FLYING 阶段必须恢复物理 —— 那是真正的投掷弹道，要撞墙要打生物。
         switch (this.stage()) {
             case SPIN -> {
                 this.noPhysics = true;
@@ -472,14 +498,11 @@ public class FlailHeadEntity extends BallProjectile {
                 tickSpin();
             }
             case RETURNING -> {
-                // 只由绳子驱动位移，但仍须推进 tickCount 与上一刻坐标 (xo/yo/zo)，
-                // 避免客户端插值抖动及 MAX_HEAD_LIFE 超时失效
-                this.xo = this.getX();
-                this.yo = this.getY();
-                this.zo = this.getZ();
+                // 回收期间由绳子拉力与重力共同驱动实体物理移动，不走父类投掷物射线撞停/扣耐久
+                this.setOldPosAndRot();
                 this.tickCount++;
-                if (!this.isNoGravity()) {
-                    this.setNoGravity(true);
+                if (this.isNoGravity()) {
+                    this.setNoGravity(false);
                 }
                 tickReturning();
             }
@@ -489,10 +512,6 @@ public class FlailHeadEntity extends BallProjectile {
                 tickFlying();
 
                 // ===== 掷出者走近 ⇒ 自动开始回收（作者 2026-10-30 指定）=====
-                //
-                //   不必按住右键：人走到锤头旁边（碰撞箱相交）就自动收线。
-                //   这和「按住右键回收」不冲突 —— 那条走 use 系统的 setRetrieving，
-                //   这条只是把 RETURNING 状态踢起来，之后 tickReturning 照常拉。
                 if (this.tickCount >= RECOVER_LOCK_TICKS
                         && this.getOwner() instanceof LivingEntity autoOwner
                         && this.getBoundingBox().inflate(0.2D)
@@ -503,19 +522,9 @@ public class FlailHeadEntity extends BallProjectile {
             }
         }
 
-        // ===== 统一收尾：方块碰撞解算（作者 2026-10-31：「下沉别忘了修好」）=====
-        //
-        // 上面三个分支都会用 setPos 直接改坐标（环绕 / 收线 / 位移），
-        // 而 setPos 是**跳过方块碰撞**的 —— 坐标落在方块里时没有任何东西会把锤头推出来，
-        // 于是它嵌进地面、每 tick 触发 onHit、一直扣耐久，这就是「下沉」。
-        //
-        // 这里是**唯一的兜底点**：不管上面谁改过位置，收尾都做一次零位移的 move()，
-        // 它的碰撞解算会把嵌进方块的部分推出去。一次写在这里，比每个分支各修一遍可靠。
-        //
-        // ⚠️ 只在 noPhysics == false 时做 —— SPIN / RETURNING 是刻意穿墙的，
-        //    那两段不参与方块碰撞。
-        if (!this.noPhysics) {
-            this.move(net.minecraft.world.entity.MoverType.SELF, Vec3.ZERO);
+        // 统一收尾（只在 FLYING / SPIN 非 noPhysics 下推离嵌进方块部分，RETURNING 内部已完成移动与投影）
+        if (this.stage() != Stage.RETURNING && !this.noPhysics) {
+            this.move(MoverType.SELF, Vec3.ZERO);
         }
     }
 
@@ -1077,59 +1086,24 @@ public class FlailHeadEntity extends BallProjectile {
                                 this.flailStack()) > 0;
     }
 
-    /** 开始回收：扣 1 点耐久，并让词条从此失效（作者指定） */
+    /** 开始回收：唤醒静止态、扣 1 点耐久，并让词条从此失效（作者指定） */
     public void beginReturning(LivingEntity owner) {
         if (this.stage() == Stage.RETURNING) {
             return;
         }
+        this.wakeFromSettle();
         this.setStage(Stage.RETURNING);
         this.setNoGravity(false);   // 回收时**受重力影响**（作者指定）
+        this.noPhysics = false;
+        this.returnStuckTicks = 0;
         this.getEntityData().set(TRAITS_DISABLED, true);
-        this.setDeltaMovement(Vec3.ZERO);
         this.consumeOneToughness("开始回收");
-        // 回收开始：绳长上限从**当前实际距离**开始收紧（不是从 30 格）
-        // 回收开始：绳长上限从最大值起算（作者 2026-10-31 进阶思路）
-        this.ropeLimit = this.maxRopeLength;
+        // 从当前实际距离开始收紧，一按右键立刻产生拉扯感
+        this.ropeLimit = Math.min(this.maxRopeLength, handAnchor(owner).distanceTo(this.position()));
     }
 
     /**
-     * 回收：<b>只有 {@code isRetrieving()} 为 true 时才朝玩家移动</b>。
-     *
-     * <p>作者 2026-10-19：「按住右键时回收，松开会停止，直接照着掷出者移动」。</p>
-     *
-     * <p>⚠️ 速度<b>完全覆盖</b>，不保留原有竖直分量 —— 上一版写的是
-     * {@code current.y + pull.y * 0.35}，锤头带着上冲速度一路飞上天。</p>
-     */
-    /**
-     * 回收：<b>只有 {@code isRetrieving()} 为 true 时才朝玩家移动</b>。
-     *
-     * <p>作者 2026-10-19 二次修订：「回收的时候不要被地形卡住」，
-     * 尤其锤头低于玩家时它会被地面挡住、一直弹开扣耐久。</p>
-     *
-     * <h2>做法：回收期间**不走物理、不做碰撞检测**</h2>
-     * <p>原先是每 tick 射线检测 + 沿法线弹开。问题在于锤头一旦掉进沟里或低于主手，
-     * 它朝上的路径**必被地面挡住**，于是永远在弹、永远回不来，还白扣耐久。</p>
-     *
-     * `setPos(当前位置 + 朝主手的单位向量 × 每刻距离)` 算出 ——
-     * 像一根绳子把它拽回来，地形不参与。这是作者要的「保持不动来收回锤头」：
-     * 玩家自己不动，锤头直线回来。</p>
-     */
-    /**
-     * 回收：<b>只有 {@code isRetrieving()} 为 true 时才朝玩家移动</b>。
-     *
-     * <h2>作者 2026-10-19 的最终要求</h2>
-     * <ul>
-     *   <li><b>回收走物理</b> —— 不能穿墙、不能直接 setPos 落位</li>
-     *   <li><b>绳子有物理体积，但只对方块生效、不影响生物</b> ——
-     *       碰撞箱缩到 0.2（绳子粗细），且 {@code isPickable} / {@code canBeCollidedWith}
-     *       全返回 false，生物碰不到它</li>
-     *   <li><b>不被地形卡住</b> —— 碰方块时<b>沿面滑动</b>（减掉法线分量），不是弹开</li>
-     * </ul>
-     *
-     * <h2>为什么必须滑动而不是弹开</h2>
-     * <p>锤头低于玩家时，它朝主手的路径<b>必被地面挡住</b>。原先撞到就沿法线反弹 + 扣耐久，
-     * 于是它在地上反复弹、永远回不来，还白扣耐久 —— 这就是作者报的
-     * 「非常频繁地卡在地上」。改成减掉法线分量后，它贴着地面滑回来。</p>
+     * 回收：受重力影响的物理绳索牵引 + 贴地滑动与台阶翻越 + 极端卡阻平滑穿墙脱困。
      */
     private void tickReturning() {
         if (this.level().isClientSide()) {
@@ -1140,90 +1114,95 @@ public class FlailHeadEntity extends BallProjectile {
         }
         Vec3 target = handAnchor(living);
         double distance = target.distanceTo(this.position());
-        // ===== 到达判定（作者 2026-10-31：「会挂在掷出者脑袋右边导致假回收」）=====
-        //
-        // 原来只有两条：盒相交、或「到 handAnchor 的距离 < 0.05」。
-        //
-        // 但 `handAnchor()` 是**每 tick 重算**的：
-        //     owner.position() + right(0.35) + (0, bbHeight * 0.75, 0)
-        // 它的 right 跟着视线走、原点跟着玩家走 —— 玩家一扭头或一走，锚点就挪开，
-        // 锤头永远差那么一点点，于是**停在「脑袋右边」那个位置不动**，
-        // 表现为「回收假成功」：实体还在、线还连着、物品也没归位。
-        //
-        // 所以补一条**以玩家本体为准**的判据：只要靠近到 1.2 格就算到位。
-        // 这个距离与视线、朝向都无关，玩家怎么动都收敛得过去。
         double toBody = living.position()
                 .add(0.0D, living.getBbHeight() * 0.5D, 0.0D)
                 .distanceTo(this.position());
         if (this.getBoundingBox().intersects(living.getBoundingBox())
-                || distance < 0.05D
+                || distance < ARRIVE_DISTANCE
                 || toBody < ARRIVE_TO_BODY_DISTANCE) {
             this.finishReturn(living);
             return;
         }
-        // 线就跟着视觉上被拉长。回收的语义是「把线收回来」，它只该缩短。
-        // ⚠️ 线长**不再同步成实际距离**（作者 2026-10-31：「移动回收那里还是不对，换个思路修」）。
-        //
-        //   原来这里写的是 `setLineLength(min(distance, lineLength()))`：
-        //   线长被强行等同于「当前位置到手的距离」，而回收又靠「缩短线长」来实现，
-        //   于是两者互相抵消 —— 无论朝主人挪多少，下一 tick 线长又被改回实际距离，
-        //   锤头等于原地不动；玩家一跑，实际距离变大，锤头就被拽着走，越走越远。
-        //
-        //   现在线长是**独立的自由度**：只在回收时递减，由下面的位移段统一维护。
 
         if (!this.isRetrieving()) {
-            // ===== 松手中断回收（作者 2026-11-01：「回收过程中中断会导致绳长拖拽不生效」）=====
-            //
-            //   根因：松手后锤头**还留在 RETURNING 阶段**，而超长拖拽（applyRopeConstraint）
-            //   只在 tickFlying 里调用 —— 于是中断一次之后，线长上限这条逻辑就再也不跑了，
-            //   锤头可以拖到任意远。
-            //
-            //   正确做法：松手 = 这次回收结束，把阶段交还给 FLYING。
-            //   之后重力、方块碰撞、超长拖拽全部由正常流程接管，不需要在这里手写落下。
-            //   绳长同时放松到实际距离（但不超过上限），避免再次回收时瞬移。
+            // 松手中断：交还给 FLYING，保留当前速度让锤头带着惯性继续受重力抛出/落地
             this.setStage(Stage.FLYING);
-            this.ropeLimit = Math.min(this.maxRopeLength,
-                    Math.max(this.ropeLimit, this.distanceToOwner()));
+            this.noPhysics = false;
+            this.setNoGravity(false);
+            this.returnStuckTicks = 0;
+            this.ropeLimit = this.maxRopeLength;
             return;
         }
 
-        // ===== 回收 = 每刻直接朝主人推进（原始实现，作者 2026-11-01 要求恢复）=====
-        //
-        // ⚠️⚠️ **这一段必须「每刻都 setPos 前进」，不能靠 ropeLimit 收紧 + 投影**。
-        //
-        //   1.2.0.31 我把它改成了「两段式收线」：先收松弛量、绷紧后逐刻收紧 ropeLimit，
-        //   再由 applyRopeConstraint() 把锤头投影到球面上。结果是：
-        //
-        //     tick N   : ropeLimit -= perTick → distance > ropeLimit → 投影 → 前进 perTick
-        //     tick N+1 : distance == ropeLimit（上一刻刚投影到那儿）→ **distance <= ropeLimit
-        //                → applyRopeConstraint 提前 return** → 位置一动不动
-        //     tick N+2 : ropeLimit 又减了 → 再前进 perTick
-        //
-        //   **两刻才前进一次 = 一动一停；每两刻只走一个 perTick = 速度正好减半。**
-        //   这正是作者报的「一动一停一动一停，速度还慢的要死」，而且「在空中也会」——
-        //   因为它跟撞不撞方块完全无关，是收线方式本身决定的。
-        //
-        //   原始写法（1.2.0.23 之前，936 行那版）就是下面这样：每刻算一个 perTick，
-        //   直接把位置朝主人挪过去、然后 setDeltaMovement(ZERO) 清掉速度
-        //   （因为位移已经由 setPos 给足了，速度留着反而会叠加）。
-        double perTick = FlailItem.recoverSpeed(this.profile()) / TICKS_PER_SECOND;
-        // 手动按住右键 ⇒ 在自动回收速度上再叠一层（作者 2026-11-01：只叠加，不打断）
+        // ① 计算本刻收线速率（基础回收速度 × 手动加速 + 玩家水平移速 50% 补偿）
+        double pullSpeed = FlailItem.recoverSpeed(this.profile()) / TICKS_PER_SECOND;
         if (this.manualRetrieving) {
-            perTick *= MANUAL_RECOVER_BOOST;
+            pullSpeed *= MANUAL_RECOVER_BOOST;
         }
-        // 别冲过头：最后一小段按剩余距离收缩
-        perTick = Math.min(perTick, Math.max(0.05D, distance - ARRIVE_DISTANCE * 0.5D));
+        double ownerHoriz = living.position().subtract(living.xo, living.yo, living.zo).horizontalDistance();
+        pullSpeed += ownerHoriz * RETURN_SPEED_BONUS_RATIO;
+        pullSpeed = Math.min(pullSpeed, Math.max(0.1D, distance));
 
-        // ⚠️ 绳长上限跟着实际距离走，让 applyRopeConstraint 在「飞行阶段」仍能兜住超长拖拽；
-        //    但**不要**用它来推进位置（那正是上面说的隔刻才动的根源）。
-        this.ropeLimit = Math.min(this.maxRopeLength,
-                Math.max(this.ropeLimit, distance));
+        // ② 持续收紧绳长上限并更新同步线长
+        this.ropeLimit = Math.max(0.0D, Math.min(this.ropeLimit, distance) - pullSpeed);
+        this.setLineLength(distance);
 
-        Vec3 dir = target.subtract(this.position()).normalize();
-        Vec3 next = this.position().add(dir.scale(perTick));
-        this.setPos(next.x, next.y, next.z);
-        this.setDeltaMovement(Vec3.ZERO);
-        this.hurtMarked = true;
+        // ③ 阻力 + 重力 + 沿绳拉拽速度（保留切向速度与重力下垂摆动弧线）
+        Vec3 vel = this.getDeltaMovement().scale(0.94D);
+        double gravity = BallWeight.gravityFor(this.getWeight(), this.isFromCrossbow());
+        vel = vel.add(0.0D, -gravity, 0.0D);
+
+        Vec3 dirToOwner = distance > 1.0E-4D
+                ? target.subtract(this.position()).scale(1.0D / distance)
+                : Vec3.ZERO;
+        double radialIn = vel.dot(dirToOwner);
+        if (radialIn < pullSpeed) {
+            vel = vel.add(dirToOwner.scale(pullSpeed - radialIn));
+        }
+
+        // ④ 物理移动与防地形卡阻（贴地滑动、翻越 1 格台阶、完全堵死时平滑穿墙脱困）
+        Vec3 beforePos = this.position();
+        double beforeDist = distance;
+        if (this.returnStuckTicks >= 5) {
+            this.noPhysics = true;
+        }
+        if (this.noPhysics) {
+            Vec3 ghostPos = beforePos.add(vel);
+            this.setPos(ghostPos.x, ghostPos.y, ghostPos.z);
+            if (this.isFreeAt(this.position())) {
+                this.noPhysics = false;
+                this.returnStuckTicks = 0;
+            }
+        } else {
+            this.move(MoverType.SELF, vel);
+        }
+
+        double afterDist = target.distanceTo(this.position());
+        if (!this.noPhysics && (this.horizontalCollision || beforeDist - afterDist < pullSpeed * 0.35D)) {
+            this.returnStuckTicks++;
+            if (this.horizontalCollision) {
+                vel = new Vec3(vel.x, Math.max(vel.y, 0.32D), vel.z);
+            }
+        } else if (!this.noPhysics) {
+            this.returnStuckTicks = 0;
+        }
+
+        // ⑤ 绳长硬约束投影与朝外径向速度消除
+        if (afterDist > this.ropeLimit + 0.02D && afterDist > 1.0E-4D) {
+            Vec3 out = this.position().subtract(target).scale(1.0D / afterDist);
+            Vec3 clamped = target.add(out.scale(this.ropeLimit));
+            if (!this.noPhysics) {
+                this.move(MoverType.SELF, clamped.subtract(this.position()));
+            } else {
+                this.setPos(clamped.x, clamped.y, clamped.z);
+            }
+            double radialOut = vel.dot(out);
+            if (radialOut > 0.0D) {
+                vel = vel.subtract(out.scale(radialOut));
+            }
+        }
+
+        this.setDeltaMovement(vel);
     }
     private void finishReturn(LivingEntity owner) {
         if (this.level().isClientSide()) {

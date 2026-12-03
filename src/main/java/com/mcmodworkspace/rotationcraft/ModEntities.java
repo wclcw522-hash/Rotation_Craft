@@ -71,8 +71,8 @@ public final class ModEntities {
                     .<com.mcmodworkspace.rotationcraft.entity.FlailHeadEntity>of(
                             com.mcmodworkspace.rotationcraft.entity.FlailHeadEntity::new, MobCategory.MISC)
                     .sized(0.5F, 0.5F)
-                    .clientTrackingRange(6)
-                    .updateInterval(5)
+                    .clientTrackingRange(8)
+                    .updateInterval(1)
                     .build(ResourceKey.create(Registries.ENTITY_TYPE,
                             Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "flail_head"))));
     public static final DeferredHolder<EntityType<?>, EntityType<BallProjectile>> BALL =

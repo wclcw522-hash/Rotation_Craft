@@ -1,5 +1,6 @@
 package com.mcmodworkspace.rotationcraft.client;
 
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.ThrownItemRenderState;
 
 /**
@@ -23,9 +24,6 @@ public class FlailHeadRenderState extends ThrownItemRenderState {
      */
     public String ball3dKey = null;
 
-    /** 是否该画线（掷出者不在了就不画） */
-    public boolean hasLine;
-
     /** 【潮涌】是否激活 —— 锤头在水里时由服务端的同步位置位，决定要不要画那圈环绕水纹 */
     public boolean tidalSurge;
 
@@ -35,8 +33,6 @@ public class FlailHeadRenderState extends ThrownItemRenderState {
     /** 【潮涌】环绕要对齐的**速度方向** —— 俯仰角（度） */
     public float surgePitch;
 
-    /** 线另一端（掷出者主手）相对锤头的偏移 */
-    public float anchorX;
-    public float anchorY;
-    public float anchorZ;
+    /** 要提交的拴绳渲染状态（{@code null} 表示不画绳子） */
+    public EntityRenderState.LeashState flailLeash;
 }

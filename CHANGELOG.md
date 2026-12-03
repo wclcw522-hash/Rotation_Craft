@@ -5,6 +5,29 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.11 —— 修复流星锤远距离绳子闪烁抽搐与收绳闪现并恢复重力拉回（2026-12-03）
+
+### 本版改的
+
+**① 修复远距离绳子来回闪烁与抽搐**（ModEntities / FlailHeadEntity / FlailHeadRenderer / FlailHeadRenderState）
+
+- 将 `FLAIL_HEAD` 客户端追踪范围与同步间隔调整为 `clientTrackingRange = 8`、`updateInterval = 1`，消除每 5 刻一次的位置阶跃
+- 在 `FlailHeadEntity` 上接入原版 `InterpolationHandler`（SPIN 步长 `1`、FLYING/RETURNING 步长 `2`）并拆分客户端 `tick()`，避免客户端与服务端物理互相拉扯
+- 覆写 `shouldRenderAtSqrDistance`（兜底 96 格内恒定渲染）与 `getBoundingBoxForCulling`（合并掷出者与锤头包围盒），消除 30 格附近裁剪边界和转视角闪烁
+- 在 `FlailHeadRenderer` 中统一用 `partialTick` 插值获取锤头与手部坐标，补全两端方块/天空光照采样，零水平距离增设微偏移防除零 `NaN`，并根据绳索是否绷紧动态控制拴绳自然下垂
+
+**② 修复收绳时锤头闪现并恢复受重力影响的物理拉回**（BallPhysicsCore / FlailHeadEntity）
+
+- 在 `BallPhysicsCore` 新增受保护方法 `wakeFromSettle()`，进入回收时解除落地静止态并保留初始速度与重力
+- 重写 `tickReturning()`：按重量实时施加重力与空气阻尼，结合收线速度与玩家水平移速 50% 补偿沿绳径向牵引，保留切向摆动与重力下垂弧线
+- 回收移动改由物理碰撞滑行驱动（保留 1 格台阶翻越与连续 5 刻受阻时的平滑穿墙脱困），配合绳长硬约束投影与朝外径向速度消除，严禁强清速度或高频强推瞬移
+- 松手中断回收后平滑交还 `FLYING` 阶段并保留当前速度与 30 格绳长约束
+
+### 验证
+
+- 编译：`C:\mcbuild\07-NeoForge-26.2` 走 Gradle 9.8.0 编译 `BUILD SUCCESSFUL`
+- 产物：`[旋转工艺] Rotation_Craft-1.2.2.11.jar`，已部署至游戏 `mods/`、归档区 `dist/` 与 `GitHub/dist/`
+
 ## 1.2.2.10 —— 修复【滚雪球】子球卸载/重加载残留孤儿球（2026-12-03）
 
 ### 本版改的

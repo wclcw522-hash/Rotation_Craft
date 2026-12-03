@@ -1024,6 +1024,12 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         this.entityData.set(ROLLING, rolling);
     }
 
+    /** 从地面静止 / 滚动状态唤醒，用于流星锤进入物理拉回阶段 */
+    protected void wakeFromSettle() {
+        this.setSettled(false);
+        this.setRolling(false);
+    }
+
     /**
      * 一律不显示名字标签 —— 任何情况都不显示（作者指定）。
      *
