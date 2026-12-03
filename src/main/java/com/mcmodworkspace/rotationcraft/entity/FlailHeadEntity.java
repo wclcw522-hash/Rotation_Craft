@@ -437,6 +437,12 @@ public class FlailHeadEntity extends BallProjectile {
         return false;
     }
 
+    /** 锤头准星拾取外扩半径固定为 0，与碰撞箱严格一致，防止 Jade 等信息模组隔空选中 */
+    @Override
+    public float getPickRadius() {
+        return 0.0F;
+    }
+
     @Override
     public boolean canBeCollidedWith(@org.jspecify.annotations.Nullable Entity other) {
         return false;

@@ -5,6 +5,16 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.17 —— 收紧球与锤头准星拾取盒并同步缩放球客户端碰撞箱（2026-12-04）
+
+### 本版改的
+
+**① 球与流星锤锤头的准星/Jade 拾取判定盒与模型 1:1 贴合**（BallPhysicsCore / BallProjectile / FlailHeadEntity）
+
+- 将 `BallPhysicsCore` 的 `PICK_RADIUS`（静止球）和 `FLYING_PICK_RADIUS`（飞行球）由 `1.0F` / `0.5F` 收紧为 `0.0F`，同时保留 `getPickRadius()` 覆写以压掉原版 `Projectile` 默认的 `1.0F` 外扩，修复指针远离模型和碰撞箱仍触发 Jade 显示或右键误选中的问题
+- 在 `FlailHeadEntity` 显式覆写 `getPickRadius()` 返回 `0.0F`，与 `isPickable() = false` 形成双保险
+- 在 `BallProjectile` 覆写 `onSyncedDataUpdated` 并在构造与同步物品栈时按 `entityScale` 刷新维度，修复金球等缩放球在客户端碰撞箱停留在 `0.5` 格未随模型放大到 `1.0` 格的问题
+
 ## 1.2.2.16 —— 组合球【感应】热量按四分之金属部件数比例叠加（2026-12-04）
 
 ### 本版改的

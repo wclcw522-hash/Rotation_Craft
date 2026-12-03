@@ -472,11 +472,11 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
     /** 滚动时球底与方块顶面之间留的间隙，避免每 tick 都判定到地面碰撞（那就是抽搐的来源） */
     private static final double GROUND_CLEARANCE = 0.01D;
 
-    /** 静止后允许被右键选中的半径 —— 球本身很小，给宽一点才点得中 */
-    private static final float PICK_RADIUS = 1.0F;
+    /** 静止后准星拾取外扩半径 —— 球碰撞箱已与模型统一为 0.5 格（金球 1.0 格），外扩归零以严丝合缝贴合碰撞箱与模型 */
+    private static final float PICK_RADIUS = 0.0F;
 
-    /** 飞行中的拾取半径（用于接球）：比静止时小，既能接住又不会太挡准星 */
-    private static final float FLYING_PICK_RADIUS = 0.5F;
+    /** 飞行中的准星拾取外扩半径 —— 同样归零，避免 Jade 与准星隔空选中 */
+    private static final float FLYING_PICK_RADIUS = 0.0F;
 
     /** 接球时承受的伤害比例 —— 作者指定：原本的一半 */
     private static final float CATCH_DAMAGE_RATIO = 0.5F;
@@ -1059,8 +1059,8 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
     }
 
     /**
-     * 拾取半径：地上的球给得宽裕、好点中；飞行中的球给一个小半径，
-     * 既接得住，又不至于把玩家的准星挡死。
+     * 拾取外扩半径：必须保留此覆写以压掉原版 {@code Projectile#getPickRadius()} 在
+     * {@code isPickable()==true} 时默认返回的 {@code 1.0F}，让准星与 Jade 判定盒与碰撞箱严格 1:1 贴合。
      */
     @Override
     public float getPickRadius() {

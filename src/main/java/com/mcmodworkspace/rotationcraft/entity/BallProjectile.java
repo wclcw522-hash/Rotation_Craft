@@ -48,18 +48,40 @@ public class BallProjectile extends BallPhysicsCore {
      * 到这一步 level 早就挂上了，判不出来。</p>
      */
     private boolean fullyConstructed;
+    private float lastDimensionScale = 1.0F;
+
+    private void syncDimensionsIfNeeded() {
+        if (!this.fullyConstructed) {
+            return;
+        }
+        float scale = com.mcmodworkspace.rotationcraft.BallBehavior.profileFor(this.getItem()).entityScale();
+        if (scale <= 0.0F) {
+            scale = 1.0F;
+        }
+        if (Float.compare(scale, this.lastDimensionScale) != 0) {
+            this.lastDimensionScale = scale;
+            this.refreshDimensions();
+        }
+    }
 
     @Override
     public void setItem(ItemStack stack) {
         super.setItem(stack);
         if (this.fullyConstructed) {
-            this.refreshDimensions();
+            this.syncDimensionsIfNeeded();
         }
+    }
+
+    @Override
+    public void onSyncedDataUpdated(net.minecraft.network.syncher.EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        this.syncDimensionsIfNeeded();
     }
 
     public BallProjectile(EntityType<? extends BallProjectile> type, Level level) {
         super(type, level);
         this.fullyConstructed = true;
+        this.syncDimensionsIfNeeded();
     }
 
     /** 球间弹性碰撞 —— 只有球才做 */
