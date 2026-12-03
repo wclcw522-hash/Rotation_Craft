@@ -49,11 +49,15 @@ public record TidyBallsPayload() implements CustomPacketPayload {
      * 没什么可整理时<b>不吭声</b> —— 免得玩家连点几次被刷屏。</p>
      */
     public static void handle(TidyBallsPayload payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) {
+        if (!(context.player() instanceof ServerPlayer player)
+                || !player.isAlive()
+                || player.isSpectator()
+                || player.isUsingItem()) {
             return;
         }
         int moved = BallClusterTidy.tidy(player);
         if (moved > 0) {
+            player.containerMenu.broadcastChanges();
             player.sendOverlayMessage(Component.translatable("message.rotation_craft.tidy_done", moved));
         }
     }

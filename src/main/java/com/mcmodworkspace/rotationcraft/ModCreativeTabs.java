@@ -2,6 +2,7 @@ package com.mcmodworkspace.rotationcraft;
 
 import java.util.List;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.resources.ResourceKey;
 
@@ -121,28 +122,20 @@ public final class ModCreativeTabs {
                             if (item.builtInRegistryHolder().is(ModTags.Items.BALLS)) {
                                 return;
                             }
+                            if (item == ModItems.BALL_CLUSTER.get()
+                                    || item == ModItems.BALL_HALF.get()
+                                    || item == ModItems.BALL_QUARTER.get()) {
+                                return;
+                            }
 
                             output.accept(item);
                         });
 
-                        // ⚠️ **半球 / 四分之一球的示例实例已移除**（作者 2026-10-09 指定）：
-                        //    之前这里摆了 8 种材质的半球 + 8 种四分之一球，太刷屏。
-                        //    碎片本身是「模板 + 组件」，玩家拿部件合出实物即可，
-                        //    要看长什么样去 JEI 的配方页。
-                        //
-                        // ===== 本模组添加的附魔书（作者 2026-10-09 指定）=====
-                        // 原版附魔书靠 stored_enchantments 组件承载附魔，
-                        // 这里逐个包成 ItemStack，让玩家在本分类里直接拿到它们。
                         var enchLookup = parameters.holders().lookupOrThrow(
                                 net.minecraft.core.registries.Registries.ENCHANTMENT);
                         for (ResourceKey<Enchantment> ench : ModEnchantments.ALL) {
-                            ItemStack book = new ItemStack(Items.ENCHANTED_BOOK);
-                            // 附魔书靠 stored_enchantments 组件承载附魔 ——
-                            // ItemStack.enchant 需要 Holder<Enchantment>，从 lookup 里取
-                            enchLookup.get(ench).ifPresent(holder -> {
-                                book.enchant(holder, 1);
-                                output.accept(book);
-                            });
+                            enchLookup.get(ench).ifPresent(holder ->
+                                    output.accept(EnchantmentHelper.createBook(new EnchantmentInstance(holder, 1))));
                         }
                     })
                     .build());

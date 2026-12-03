@@ -48,6 +48,13 @@ public final class BallTransmute {
     };
 
     /** 四个矿物池；null 表示还没扫描过 */
+    private static final String[] NON_NATURAL_STONE_KEYWORDS = {
+            "redstone", "glowstone", "grindstone", "stonecutter", "lodestone",
+            "waystone", "gravestone", "tombstone", "piston", "brick", "slab",
+            "stair", "wall", "button", "pressure_plate", "chest", "furnace",
+            "table", "altar", "pedestal", "machine"
+    };
+
     private static List<Block> overworldOres;
     private static List<Block> deepslateOres;
     private static List<Block> netherOres;
@@ -79,6 +86,9 @@ public final class BallTransmute {
                     case Y -> center.offset(a, 0, b);
                     case Z -> center.offset(a, b, 0);
                 };
+                if (!level.isLoaded(pos)) {
+                    continue;
+                }
 
                 BlockState state = level.getBlockState(pos);
                 if (!isStoneLike(state)) {
@@ -100,18 +110,22 @@ public final class BallTransmute {
      * 这块方块能不能被点 —— 石头 / 圆石类，且不是设计上不可破坏的那种。
      */
     private static boolean isStoneLike(BlockState state) {
-        // 基岩、强化深板岩这类破坏不了的东西不参与
-        if (state.getBlock().defaultDestroyTime() < 0.0F) {
+        // 基岩、强化深板岩这类破坏不了的、或带有容器/数据的方块实体不参与
+        if (state.getBlock().defaultDestroyTime() < 0.0F || state.hasBlockEntity()) {
             return false;
         }
         // 标签优先（原版与主流模组都会挂）。
-        // 注：26.x 没有 base_stone_end 这个常量，末地石靠下面的名字关键字兜住。
         if (state.is(BlockTags.BASE_STONE_OVERWORLD)
                 || state.is(BlockTags.BASE_STONE_NETHER)) {
             return true;
         }
-        // 名字兜底，接住没挂标签的模组石头
+        // 名字兜底，先排除切石机/砂轮/红石/荧石/传送石碑/砖块台阶等功能/建筑方块
         String path = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+        for (String excluded : NON_NATURAL_STONE_KEYWORDS) {
+            if (path.contains(excluded)) {
+                return false;
+            }
+        }
         for (String keyword : STONE_KEYWORDS) {
             if (path.contains(keyword)) {
                 return true;

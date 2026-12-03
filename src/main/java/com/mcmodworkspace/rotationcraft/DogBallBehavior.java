@@ -240,7 +240,24 @@ public final class DogBallBehavior {
         if (now < wolf.getData(ModAttachments.DOG_PICKUP_READY_AT.get())) {
             return;   // 还在 CD 里
         }
+        // 非战斗紧急捡球每 4 刻扫描一次（若已在寻路途中也不影响移动，大幅降低全图实体搜索开销）
+        if ((now + wolf.getId()) % 4L != 0L && wolf.getNavigation().isDone()) {
+            return;
+        }
         tryPickup(wolf, owner, tier, now);
+    }
+
+    @SubscribeEvent
+    public static void onWolfDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof Wolf wolf)
+                || !(wolf.level() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return;
+        }
+        ItemStack held = wolf.getData(ModAttachments.DOG_HELD_BALL.get());
+        if (!held.isEmpty()) {
+            wolf.setData(ModAttachments.DOG_HELD_BALL.get(), ItemStack.EMPTY);
+            wolf.spawnAtLocation(level, held.copy(), 0.2F);
+        }
     }
 
     // ==================================================================
@@ -343,7 +360,13 @@ public final class DogBallBehavior {
         if (pick.ball != null) {
             pick.ball.discard();
         } else if (pick.drop != null) {
-            pick.drop.discard();
+            ItemStack dropStack = pick.drop.getItem();
+            dropStack.shrink(1);
+            if (dropStack.isEmpty()) {
+                pick.drop.discard();
+            } else {
+                pick.drop.setItem(dropStack);
+            }
         }
         wolf.setData(ModAttachments.DOG_HELD_BALL.get(), pick.stack);
         wolf.getNavigation().stop();

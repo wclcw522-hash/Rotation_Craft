@@ -223,7 +223,11 @@
   "tooltip.rotation_craft.desc.pierce": "葡萄美酒夜光杯，你和盔甲一起飞",
   "item.rotation_craft.echo_ball": "回响球",
   "ball.rotation_craft.short.echo": "回响",
+  "ball.rotation_craft.short.ice": "冰",
+  "item.rotation_craft.ice_ball": "冰球",
   "tooltip.rotation_craft.entry.bees": "【招蜂引蝶%1$s】击中时召唤蜜蜂",
+  "tooltip.rotation_craft.entry.snowball_rolls": "【滚雪球%1$s】掷出后环绕雪球",
+  "tooltip.rotation_craft.desc.snowball_rolls": "掷出后生成 %1$s 颗随机雪球类子球，在母球周围匀速公转；子球无碰撞无伤害，母球静止或破碎时一起消散；子球的伤害与全部特殊词条（【融化x】除外）叠加到母球",
   "tooltip.rotation_craft.desc.bees": "击中时召唤 %1$s 只血量 %2$s 点的蜜蜂，并把被击中者的仇恨强制转移到它们身上",
   "tooltip.rotation_craft.entry.nurture": "【滋养】回收成功时，获得%1$s",
   "tooltip.rotation_craft.entry.nurture_inactive": "（当前未生效）【滋养】回收成功时，获得%1$s"

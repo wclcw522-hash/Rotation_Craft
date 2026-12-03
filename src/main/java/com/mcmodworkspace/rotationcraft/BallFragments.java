@@ -156,7 +156,9 @@ public final class BallFragments {
                     ModItems.PRESERVE_BALL.get(),                // 16 蜜饯
                     ModItems.TALISMAN_BALL.get(),                 // 17 符箓
                     // 第十四批（作者 2026-10-16）—— 一律追加在末尾
-                    ModItems.ECHO_BALL.get());                    // 18 回响
+                    ModItems.ECHO_BALL.get(),                     // 18 回响
+                    // 第十五批（作者 2026-11-27）—— 冰球，同样只在末尾追加
+                    ModItems.ICE_BALL.get());                     // 19 冰
         }
         return sourcesCache;
     }
@@ -205,7 +207,9 @@ public final class BallFragments {
                     // 第十三批重做（下标 13..17）—— 一律追加在末尾
                     "史莱姆", "绿宝石", "滴水石", "蜜饯", "符箓",
                     // 第十四批（下标 18）
-                    "回响");
+                    "回响",
+                    // 第十五批（下标 19）
+                    "冰");
 
     /**
      * 组合球<b>内部 id</b> 里用的短名，与 {@link #sources()} <b>同序、同长度</b>。
@@ -219,7 +223,9 @@ public final class BallFragments {
                     // 第十三批重做（下标 13..17）—— 与 SHORT_NAME 严格同序
                     "slime", "emerald", "dripstone", "preserve", "talisman",
                     // 第十四批（下标 18）
-                    "echo");
+                    "echo",
+                    // 第十五批（下标 19）
+                    "ice");
 
     /** 这颗球在 {@link #sources()} 里的下标；不属于其中就返回 -1（雪球会走到这里） */
     public static int indexOf(Item ball) {
@@ -305,11 +311,17 @@ public final class BallFragments {
                             *
                             * <p>它是概率，所以**不参与 floor** —— 四份各 0.25 相加正好回到 1.0。</p>
                             */
-                           double nurture) {
+                           double nurture,
+                           /**
+                            * 【滚雪球N】（冰球）—— <b>数值类特性</b>：
+                            * 切开均分（中间层保住小数）、合成 ≥1 份激活后相加取整。
+                            * 与【智慧】【穿透】【破坏王】【招蜂引蝶】同一口径。
+                            */
+                           double snowball) {
 
         public static final Fragment EMPTY =
                 new Fragment(0, 0, 0, 0, 0, 0, false, false, false, 0, false, false, false, false, 0, 0, 0, false,
-                        false, false, 0, 0);
+                        false, false, 0, 0, 0);
 
         /**
          * 按分数缩放一份词条（半球 0.5、四分之一球 0.25）。
@@ -348,7 +360,7 @@ public final class BallFragments {
                     // 【招蜂引蝶N】数值类**特性**：切开均分（中间层保住小数，够不够份数由 combine* 判）
                     bee * factor,
                     // 【滋养】组合类：切开时**均分触发概率**（完整球 1.0 → 四分之一球 0.25）
-                    nurture * factor);
+                    nurture * factor, snowball * factor);
         }
 
         /** 叠加 —— 数值相加，特质取「出现过」 */
@@ -373,7 +385,7 @@ public final class BallFragments {
                     // 【招蜂引蝶N】数值类特性：相加（够不够份数由 combine* 判）
                     bee + other.bee,
                     // 【滋养】组合类：**概率相加** —— 每份带着自己那一份概率
-                    nurture + other.nurture);
+                    nurture + other.nurture, snowball + other.snowball);
         }
     }
 
@@ -441,7 +453,7 @@ public final class BallFragments {
                 // 第十三批：招蜂引蝶（数值类特性）/ 滋养（组合类）。
                 // ⚠️ 组合类的【滋养】在**完整球上携带但不生效** —— 照样读进 Fragment，
                 //    「不生效」是在使用侧判的（见 BallProjectile.deliverToOwner）。
-                p.beeCount(), p.nurture());
+                p.beeCount(), p.nurture(), p.snowballRolls());
     }
 
     // ===== 合成球 =====
@@ -488,7 +500,7 @@ public final class BallFragments {
                 out.morph(), out.magnetic(), out.glint(),
                 out.wisdom(), out.kindness(), out.conduction(), out.thunder(), out.shock(),
                 out.penetration(), out.flags(), out.breaker(), out.transpose(),
-                out.tidalSurge(), out.loyalty(), out.bee(), out.nurture());
+                out.tidalSurge(), out.loyalty(), out.bee(), out.nurture(), out.snowball());
     }
 
     /**
@@ -523,6 +535,9 @@ public final class BallFragments {
         // 【招蜂引蝶N】是**数值类特性** —— 份数判定与智慧 / 穿透 / 破坏王同一套
         int bees = (a.bee() > 0 ? 1 : 0) + (b.bee() > 0 ? 1 : 0)
                 + (c.bee() > 0 ? 1 : 0) + (d.bee() > 0 ? 1 : 0);
+        // 【滚雪球N】数值类特性 —— 份数判定与智慧 / 穿透 / 破坏王 / 招蜂引蝶同一套
+        int snowballs = (a.snowball() > 0 ? 1 : 0) + (b.snowball() > 0 ? 1 : 0)
+                + (c.snowball() > 0 ? 1 : 0) + (d.snowball() > 0 ? 1 : 0);
         // 位掩码型词条：【脉冲】【照明】【破坏王】【透镜】
         // 特性类词条**不再需要激活**（作者 2026-10-13）：只要有一份带着，四合一就保留它 ——
         // 逐位统计份数，各自判一次
@@ -571,7 +586,9 @@ public final class BallFragments {
                 // 【滋养】组合类：**概率直接相加、不取整**（四份各 0.25 → 1.0）。
                 // 份数为 0 时 sum 自然是 0，所以不需要额外的份数门槛 —— 这就是作者定的
                 // 「≥1 份即生效」：一份 25% 概率生效，四份 100%。
-                sum.nurture());
+                sum.nurture(),
+                // 【滚雪球N】数值类特性：≥1 份才激活，激活时四份之和取整
+                (snowballs >= 1) ? (int) Math.floor(sum.snowball()) : 0);
     }
 
     /**
@@ -628,6 +645,7 @@ public final class BallFragments {
         //    作者要的是「各份相加=5.5 → floor → 5」，而不是「5.5 的浮点值直接留着」。
         double fraction = 1.0D / indexes.size();
         for (int i : indexes) {
+            if (i < 0 || i >= balls.size()) continue;
             Item ball = balls.get(i);
             parts.add(BallBehavior.profileFor(new ItemStack(ball)));
             frags.add(of(ball).scaled(fraction));
@@ -814,7 +832,9 @@ public final class BallFragments {
                 //   【滋养】组合类：均分后的概率相加结果直接落回。
                 //   完整球上**也**带着这个值（1.0），那是「携带但不生效」；
                 //   真正生效只在组合球上，判据在使用侧（见 BallProjectile.deliverToOwner）。
-                .withNurture(merged.nurture());
+                .withNurture(merged.nurture())
+                //   【滚雪球N】数值类特性：份数判定在 combineQuad 里做完了，这里写回数值
+                .withSnowballRolls((int) merged.snowball());
         return out;
     }
 
@@ -901,7 +921,9 @@ public final class BallFragments {
                 // 【招蜂引蝶N】数值类特性：二合一同样向下取整
                 Math.floor(f.bee()),
                 // 【滋养】是**概率**，不能 floor（0.25 → 0 会把整条词条抹掉）
-                f.nurture());
+                f.nurture(),
+                // 【滚雪球N】数值类特性：二合一同样向下取整
+                Math.floor(f.snowball()));
     }
 
     // ===== 组件 ↔ 下标列表 =====
@@ -1086,12 +1108,7 @@ public final class BallFragments {
     private static final int COMBO_CACHE_CAPACITY = 512;
 
     private static final Map<String, BallProfile> COMBO_CACHE =
-            new java.util.LinkedHashMap<>(64, 0.75F, true) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, BallProfile> eldest) {
-                    return size() > COMBO_CACHE_CAPACITY;
-                }
-            };
+            new ConcurrentHashMap<>(64);
 
     /**
      * 从物品上的 {@link ModComponents#COMBO_SOURCES} 取出组合球的行为参数。
@@ -1105,6 +1122,16 @@ public final class BallFragments {
         if (indexes.isEmpty()) {
             return BallBehavior.profileFor(new ItemStack(sources().get(0)));
         }
-        return COMBO_CACHE.computeIfAbsent(formatIndexes(indexes), k -> comboProfile(parseIndexes(k)));
+        String cacheKey = formatIndexes(indexes);
+        BallProfile cached = COMBO_CACHE.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        if (COMBO_CACHE.size() >= COMBO_CACHE_CAPACITY) {
+            COMBO_CACHE.clear();
+        }
+        BallProfile computed = comboProfile(indexes);
+        COMBO_CACHE.putIfAbsent(cacheKey, computed);
+        return computed;
     }
 }

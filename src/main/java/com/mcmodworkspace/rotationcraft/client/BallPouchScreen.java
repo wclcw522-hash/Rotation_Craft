@@ -3,6 +3,7 @@ package com.mcmodworkspace.rotationcraft.client;
 import com.mcmodworkspace.rotationcraft.BallPouchMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -118,10 +119,63 @@ public class BallPouchScreen extends AbstractContainerScreen<BallPouchMenu> {
         final var window = net.minecraft.client.Minecraft.getInstance().getWindow();
         final int screenWidth = window.getGuiScaledWidth();
         final int screenHeight = window.getGuiScaledHeight();
+        if (screenWidth <= 2 || screenHeight <= 2) {
+            return 0.1F;
+        }
         // 留 2 像素余量，避免正好贴边时仍被判越界
         final float byWidth = (screenWidth - 2.0F) / this.imageWidth;
         final float byHeight = (screenHeight - 2.0F) / this.imageHeight;
-        return Math.min(1.0F, Math.min(byWidth, byHeight));
+        return Math.max(0.1F, Math.min(1.0F, Math.min(byWidth, byHeight)));
+    }
+
+    private float scaleOffsetX(float scale) {
+        final float screenWidth = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledWidth();
+        return (screenWidth - this.imageWidth * scale) / 2.0F - this.leftPos * scale;
+    }
+
+    private float scaleOffsetY(float scale) {
+        final float screenHeight = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScaledHeight();
+        return (screenHeight - this.imageHeight * scale) / 2.0F - this.topPos * scale;
+    }
+
+    private MouseButtonEvent toLocalMouseEvent(MouseButtonEvent event) {
+        final float scale = this.fitScale();
+        if (scale >= 1.0F) {
+            return event;
+        }
+        double localX = (event.x() - scaleOffsetX(scale)) / scale;
+        double localY = (event.y() - scaleOffsetY(scale)) / scale;
+        return new MouseButtonEvent(localX, localY, event.buttonInfo());
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        return super.mouseClicked(toLocalMouseEvent(event), doubleClick);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        return super.mouseReleased(toLocalMouseEvent(event));
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        final float scale = this.fitScale();
+        if (scale >= 1.0F) {
+            return super.mouseDragged(event, dragX, dragY);
+        }
+        return super.mouseDragged(toLocalMouseEvent(event), dragX / scale, dragY / scale);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        final float scale = this.fitScale();
+        if (scale >= 1.0F) {
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        double localX = (mouseX - scaleOffsetX(scale)) / scale;
+        double localY = (mouseY - scaleOffsetY(scale)) / scale;
+        return super.mouseScrolled(localX, localY, scrollX, scrollY);
     }
 
     @Override
@@ -133,28 +187,20 @@ public class BallPouchScreen extends AbstractContainerScreen<BallPouchMenu> {
             return;
         }
 
-        // 放不下 ⇒ 等比缩小并居中。
-        // ⚠️ 这里包住的是**整个** super.extractRenderState —— 背景、槽位、物品图标、
-        //    数量文字、标题文字全都一起缩，所以**相对布局一点都不会乱**（只是整体变小）。
-        //    `AbstractContainerScreen` 已经把 leftPos/topPos 按未缩放尺寸算好，
-        //    所以平移量要把「居中后的位置」与「它自认为的位置」之差补回来。
-        final var window = net.minecraft.client.Minecraft.getInstance().getWindow();
-        final float screenWidth = window.getGuiScaledWidth();
-        final float screenHeight = window.getGuiScaledHeight();
-        final float offsetX = (screenWidth - this.imageWidth * scale) / 2.0F - this.leftPos * scale;
-        final float offsetY = (screenHeight - this.imageHeight * scale) / 2.0F - this.topPos * scale;
+        final float offsetX = scaleOffsetX(scale);
+        final float offsetY = scaleOffsetY(scale);
 
-        // ⚠️ 26.2 的 `pose()` 是 JOML 的 `Matrix3x2fStack`（2D 变换栈），
-        //    方法是 pushMatrix / popMatrix / translate / scale，不是老的 PoseStack。
         final var pose = graphics.pose();
         pose.pushMatrix();
-        pose.translate(offsetX, offsetY);
-        pose.scale(scale, scale);
-        // 鼠标坐标也要换算回「未缩放的界面坐标系」，否则悬停高亮与 tooltip 会错位
-        final int localMouseX = Math.round((mouseX - offsetX) / scale);
-        final int localMouseY = Math.round((mouseY - offsetY) / scale);
-        super.extractRenderState(graphics, localMouseX, localMouseY, partialTick);
-        pose.popMatrix();
+        try {
+            pose.translate(offsetX, offsetY);
+            pose.scale(scale, scale);
+            final int localMouseX = Math.round((mouseX - offsetX) / scale);
+            final int localMouseY = Math.round((mouseY - offsetY) / scale);
+            super.extractRenderState(graphics, localMouseX, localMouseY, partialTick);
+        } finally {
+            pose.popMatrix();
+        }
     }
 
     @Override
@@ -264,9 +310,16 @@ public class BallPouchScreen extends AbstractContainerScreen<BallPouchMenu> {
      * <p>（原先这上面还挂着一段「光标拿着球时画小加号」的说明 —— 那是错位的：
      * 那个功能实现 {@code BallClusterDecorator} 里，本类从未画过加号。）</p>
      */
-    private static boolean isRowVisible(int y, int height) {
+    private boolean isRowVisible(int y, int height) {
         final int screenHeight = net.minecraft.client.Minecraft.getInstance()
                 .getWindow().getGuiScaledHeight();
-        return y + height > 0 && y < screenHeight;
+        final float scale = this.fitScale();
+        if (scale >= 1.0F) {
+            return y + height > 0 && y < screenHeight;
+        }
+        final float offsetY = scaleOffsetY(scale);
+        final float screenY = y * scale + offsetY;
+        final float screenH = height * scale;
+        return screenY + screenH > 0.0F && screenY < screenHeight;
     }
 }

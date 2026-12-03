@@ -3,9 +3,8 @@ package com.mcmodworkspace.rotationcraft;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.mcmodworkspace.rotationcraft.entity.BallProjectile;
-
-import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -48,8 +47,8 @@ public final class BallAnvilHandler {
         ItemStack left = event.getLeft();
         ItemStack right = event.getRight();
 
-        // 左边必须是「还能修的球」，右边必须是「同种的球」
-        if (!isDamagedBall(left) || !isBall(right)) {
+        // 左边必须是「单颗还能修的球」，右边必须是「同种的球」（禁止左边整组 64 颗一次免费修满）
+        if (left.getCount() != 1 || !isDamagedBall(left) || !isBall(right)) {
             return;
         }
         if (!isSameBall(left, right)) {
@@ -71,13 +70,16 @@ public final class BallAnvilHandler {
 
         ItemStack out = left.copy();
         BallItem.applyToughness(out, repaired);
+        String rename = event.getName();
+        int renameCost = 0;
+        if (rename != null && !rename.isBlank() && !rename.equals(left.getHoverName().getString())) {
+            out.set(DataComponents.CUSTOM_NAME, Component.literal(rename));
+            renameCost = 1;
+        }
         event.setOutput(out);
         event.setMaterialCost(1);
-        // 等级消耗按「补了多少比例」折算（补满 = MAX_REPAIR_COST 级）。
-        // ⚠️ 26.x 上这个 setter 叫 **setXpCost**（不是 setCost）——
-        //    旧版 NeoForge 20.x/21.x 才叫 setCost，写错了编译器只会说「找不到符号」。
         event.setXpCost(Math.max(1,
-                (int) Math.ceil((repaired - leftNow) / (double) max * MAX_REPAIR_COST)));
+                (int) Math.ceil((repaired - leftNow) / (double) max * MAX_REPAIR_COST)) + renameCost);
     }
 
     /** 是不是球（普通球或组合球都算） */

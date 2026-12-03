@@ -1,9 +1,7 @@
 package com.mcmodworkspace.rotationcraft.mixin;
 
 import com.mcmodworkspace.rotationcraft.BallClusterItem;
-import com.mcmodworkspace.rotationcraft.BallClusterTier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -39,6 +37,9 @@ public abstract class ServerPlayerMixin {
     @Inject(method = "drop(Z)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void rotationcraft$dropOneBallFromCluster(boolean all, CallbackInfo ci) {
         ServerPlayer self = (ServerPlayer) (Object) this;
+        if (self.isSpectator()) {
+            return;
+        }
 
         ItemStack selected = self.getInventory().getSelectedItem();
         if (!BallClusterItem.isCluster(selected)) {
@@ -58,18 +59,14 @@ public abstract class ServerPlayerMixin {
         // 壳还有内容就写回原格；被掏空就置空（不能留空壳）
         ItemStack remainder = BallClusterItem.contents(shell).isEmpty() ? ItemStack.EMPTY : shell;
         self.getInventory().setItem(self.getInventory().getSelectedSlot(), remainder);
-        // 让当前打开的容器界面同步这一格（背包 / 箱子都可能开着）
-        self.containerMenu
-                .findSlot(self.getInventory(), self.getInventory().getSelectedSlot())
-                .ifPresent(slotIndex -> self.containerMenu.setRemoteSlot(slotIndex, remainder));
+        self.getInventory().setChanged();
+        self.containerMenu.broadcastChanges();
+        if (remainder.isEmpty()) {
+            self.stopUsingItem();
+        }
 
-        // ⚠️ 原版 `ServerPlayer.drop` 里有一句「useItem 空了就 stopUsingItem」。
-        //    这里**故意不做**：原版是把选中格整个移除，手上真的空了才算「用完了」；
-        //    我们只拿走一颗球、壳还留在那一格，蓄力状态不该被打断。
-        //    （另外 `useItem` 是 protected，Mixin 类不在 ServerPlayer 继承链上，也访问不到。）
-
-        // 把那一颗球按原版的方式丢出去（会触发既有的 PlayerTossEvent / 掉落物生成逻辑）
-        self.drop(one, true);
+        // 朝玩家前方丢出（dropAround=false, includeThrowerName=true），避免 360° 随机乱飞
+        self.drop(one, false, true);
 
         ci.cancel();
     }

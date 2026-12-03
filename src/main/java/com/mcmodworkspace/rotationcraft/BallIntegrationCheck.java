@@ -59,6 +59,20 @@ public final class BallIntegrationCheck {
         run();
     }
 
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onServerStopped(
+            net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
+        onDatapackReload();
+        ShockEffect.clearRuntimeCaches();
+        BallSnowballRoller.clearRuntimeCaches();
+        RedstonePulseFx.clearRuntimeCaches();
+        MobBallDisplay.clearRuntimeCaches();
+        CreeperBallBehavior.clearRuntimeCaches();
+        BallPickupHandler.clearRuntimeCaches();
+        BallMobAI.clearRuntimeCaches();
+        com.mcmodworkspace.rotationcraft.entity.BallPhysicsCore.clearRuntimeCaches();
+    }
+
     private BallIntegrationCheck() {
     }
 

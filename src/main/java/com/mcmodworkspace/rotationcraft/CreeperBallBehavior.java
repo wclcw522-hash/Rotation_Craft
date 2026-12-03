@@ -104,6 +104,11 @@ public final class CreeperBallBehavior {
                 }
             });
 
+    public static void clearRuntimeCaches() {
+        HEAD_ICON_IDS.clear();
+        PEARL_TARGET.clear();
+    }
+
     /** 图标标签的前缀，后面接苦力怕的 UUID */
     private static final String HEAD_ICON_OWNER_PREFIX = "rotation_craft:head_of:";
 
@@ -147,17 +152,12 @@ public final class CreeperBallBehavior {
 
     @SubscribeEvent
     public static void onCreeperTick(EntityTickEvent.Post event) {
-        // 【苦力怕死亡 -> 头顶的球立刻消失】（作者 2026-10-09 反馈）
-        //
-        // 头顶那个球是个**独立的 ItemDisplay 实体**，只在 tick 里被维护 ——
-        // 苦力怕一死就不再 tick，图标于是永远留在那儿。
-        // 所以这里在「不存活」时主动收掉它。
-        if (event.getEntity() instanceof Creeper deadCheck
-                && (!deadCheck.isAlive() || deadCheck.isRemoved())) {
-            removeHeadIcon(deadCheck);
-        }
         if (!(event.getEntity() instanceof Creeper creeper) || creeper.level().isClientSide()) {
             return;
+        }
+        // 【苦力怕死亡 -> 头顶的球立刻消失】（作者 2026-10-09 反馈）
+        if (!creeper.isAlive() || creeper.isRemoved()) {
+            removeHeadIcon(creeper);
         }
         ItemStack hand = creeper.getMainHandItem();
         boolean holdingBall = BallAmmo.isBall(hand);
@@ -405,6 +405,10 @@ public final class CreeperBallBehavior {
         if (!(pearl.level() instanceof ServerLevel level)) {
             return;
         }
+        net.minecraft.world.entity.Entity.RemovalReason reason = pearl.getRemovalReason();
+        if (reason == null || !reason.shouldDestroy()) {
+            return;
+        }
         if (!(pearl.getOwner() instanceof Creeper creeper)) {
             return;
         }
@@ -413,24 +417,21 @@ public final class CreeperBallBehavior {
         }
 
         creeper.removeTag(PEARL_BLAST_TAG);
-        // 用「珍珠消失前最后记下的位置」，拿不到就退回珍珠当前坐标
         Vec3 arrival = PEARL_TARGET.remove(creeper.getUUID());
-        if (arrival == null) {
-            arrival = pearl.position();
-        }
+        final Vec3 targetPos = (arrival != null) ? arrival : pearl.position();
 
-        // 瞬移过去
-        creeper.teleportTo(arrival.x, arrival.y, arrival.z);
-        creeper.setNoAi(false);
-        creeper.setDeltaMovement(Vec3.ZERO);
-
-        // 瞬间爆炸：原版威力（半径 3.0 = Creeper 的 explosionRadius 默认值，
-        // 那边的字段是 private，取不到，所以这里写死原版数值）、不破坏方块
-        level.explode(creeper, arrival.x, arrival.y, arrival.z,
-                CREEPER_EXPLOSION_RADIUS, Level.ExplosionInteraction.NONE);
-
-        // 炸完自己就该退场（原版 explodeCreeper 里也是 discard 收尾）
-        creeper.discard();
+        // 延后到实体遍历结束后执行传送、爆炸与移除，避免 EntityLeaveLevelEvent 遍历中增删实体引发 CME
+        level.getServer().execute(() -> {
+            if (!creeper.isAlive() || creeper.isRemoved() || creeper.level() != level) {
+                return;
+            }
+            creeper.teleportTo(targetPos.x, targetPos.y, targetPos.z);
+            creeper.setNoAi(false);
+            creeper.setDeltaMovement(Vec3.ZERO);
+            level.explode(creeper, targetPos.x, targetPos.y, targetPos.z,
+                    CREEPER_EXPLOSION_RADIUS, Level.ExplosionInteraction.NONE);
+            creeper.discard();
+        });
     }
 
     // ===== 爆炸：拦下原版那一炸，换成特制参数重放 =====

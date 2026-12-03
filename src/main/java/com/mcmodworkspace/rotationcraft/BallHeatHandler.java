@@ -138,7 +138,7 @@ public final class BallHeatHandler {
             return;
         }
         for (BlockPos pos : data.positions()) {
-            if (data.getHeat(pos) < SCALDING_HEAT) {
+            if (data.getHeat(pos) < SCALDING_HEAT || !level.isLoaded(pos)) {
                 continue;
             }
             // 只捞「贴着这一格上方」的实体 —— 脚踩在方块上时身体就在这一格里
@@ -191,7 +191,9 @@ public final class BallHeatHandler {
      * <p>用 {@code sendParticles} 广播给附近玩家，每刻最多一个粒子 —— 有提示但不刷屏。</p>
      */
     private static void emitHeatParticles(LivingEntity living, float ratio) {
-        ServerLevel level = (ServerLevel) living.level();
+        if (!(living.level() instanceof ServerLevel level)) {
+            return;
+        }
         if (ratio > 0.5F) {
             level.sendParticles(ParticleTypes.FLAME,
                     living.getX(), living.getY() + living.getBbHeight() * 0.75D, living.getZ(),
@@ -219,6 +221,9 @@ public final class BallHeatHandler {
 
             ProspectingHeatData data = ProspectingHeatData.get(level);
             for (BlockPos pos : data.positions()) {
+                if (!level.isLoaded(pos)) {
+                    continue;
+                }
                 BlockState state = level.getBlockState(pos);
 
                 // 方块已经被挖掉/替换了 —— 记录必须丢掉。

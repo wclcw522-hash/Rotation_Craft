@@ -198,18 +198,45 @@ public class BallPouchMenu extends AbstractContainerMenu {
             });
         }
 
-        // ③ 玩家背包（3 行主背包 + 1 行快捷栏）
+        // ③ 玩家背包（3 行主背包 + 1 行快捷栏）—— 正在打开的这只袋子锁死不可拿走/丢弃
         int playerTop = transitTop + this.transitRows * 18 + PLAYER_GAP;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < PLAYER_COLUMNS; col++) {
-                this.addSlot(new Slot(inventory, col + row * PLAYER_COLUMNS + PLAYER_COLUMNS,
-                        SIDE_PADDING + PLAYER_INSET + col * 18, playerTop + row * 18));
+                int invSlot = col + row * PLAYER_COLUMNS + PLAYER_COLUMNS;
+                this.addSlot(new Slot(inventory, invSlot,
+                        SIDE_PADDING + PLAYER_INSET + col * 18, playerTop + row * 18) {
+                    @Override
+                    public boolean mayPickup(Player player) {
+                        return this.getItem() != BallPouchMenu.this.pouch && super.mayPickup(player);
+                    }
+                });
             }
         }
         int hotbarTop = playerTop + 3 * 18 + 4;
         for (int col = 0; col < PLAYER_COLUMNS; col++) {
-            this.addSlot(new Slot(inventory, col, SIDE_PADDING + PLAYER_INSET + col * SLOT_STEP, hotbarTop));
+            final int invSlot = col;
+            this.addSlot(new Slot(inventory, invSlot, SIDE_PADDING + PLAYER_INSET + col * SLOT_STEP, hotbarTop) {
+                @Override
+                public boolean mayPickup(Player player) {
+                    return this.getItem() != BallPouchMenu.this.pouch && super.mayPickup(player);
+                }
+            });
         }
+    }
+
+    @Override
+    public void clicked(int slotId, int button, net.minecraft.world.inventory.ContainerInput input, Player player) {
+        if (slotId >= 0 && slotId < this.slots.size()) {
+            if (this.slots.get(slotId).getItem() == this.pouch) {
+                return;
+            }
+        }
+        if (input == net.minecraft.world.inventory.ContainerInput.SWAP && button >= 0 && button < 9) {
+            if (player.getInventory().getItem(button) == this.pouch) {
+                return;
+            }
+        }
+        super.clicked(slotId, button, input, player);
     }
 
     /** 格数换算成行数（向上取整） */
@@ -329,21 +356,23 @@ public class BallPouchMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        // 袋子还在身上就有效 —— 口径统一走 allPouchStacks（背包 / 快捷栏 / 副手 / 饰品栏都算）。
-        // 原先这里只查背包与主副手，从饰品栏（G 键）打开时每刻都被判「袋子不在了」，
-        // 于是界面刚开就被服务端 closeContainer() 关掉。
-        //
-        // ⚠️ 判据用「**同一个物品**」而不是「同一份组件」（作者 2026-10-16 报的
-        //    「界面突然关闭、吞掉关闭瞬间放进去的球」）：
-        //    袋子的内容就存在组件里，玩家往里放一颗球组件必然变 ——
-        //    用 isSameItemSameComponents 比，会在**放下去的那一瞬间**把界面判成失效，
-        //    服务端随即关界面，客户端那一格刚放进的球就跟着没了。
-        //    「界面该不该关」看的是「袋子还在不在身上」，与它的内容无关。
+        // 如果这只袋子原本在玩家背包/快捷栏/副手里，必须还是同一个引用（防止丢掉后靠另一只同级袋子隔空操作）
+        boolean inInventory = false;
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (inv.getItem(i) == this.pouch) {
+                return true;
+            }
+            if (ItemStack.isSameItem(inv.getItem(i), this.pouch)) {
+                inInventory = true;
+            }
+        }
+        // Curios 佩戴袋子（或其副本）兼容：查遍身上所有袋子
         for (ItemStack stack : BallPouchHelper.allPouchStacks(player)) {
             if (stack == this.pouch || ItemStack.isSameItem(stack, this.pouch)) {
                 return true;
             }
         }
-        return false;
+        return inInventory;
     }
 }

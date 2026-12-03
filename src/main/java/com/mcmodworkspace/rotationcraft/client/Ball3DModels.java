@@ -56,7 +56,7 @@ public final class Ball3DModels {
     public static final String[] KEYS = {
             "wooden", "cobblestone", "iron", "gold", "hollow_iron", "amethyst",
             "copper", "hollow_copper", "redstone", "diamond", "lapis", "tidal",
-            "emerald", "dripstone", "preserve", "talisman", "echo"
+            "emerald", "dripstone", "preserve", "talisman", "echo", "ice"
     };
 
     /** 这三个用的是单独生成的「填满版」贴图（在 textures/item/ball3d/ 下），不是原版球图标 */

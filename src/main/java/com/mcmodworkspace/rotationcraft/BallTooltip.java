@@ -381,6 +381,14 @@ public final class BallTooltip {
                             BallExtraTraits.beeHealthText())));
         }
 
+        // 【滚雪球N】—— 冰球（**数值类特性**）：掷出后生成 N 颗雪球类子球绕母球转
+        if (profile.snowballRolls() > 0) {
+            out.add(Entry.of(
+                    line("tooltip.rotation_craft.entry.snowball_rolls", String.valueOf(profile.snowballRolls())),
+                    Kind.TRAIT,
+                    line("tooltip.rotation_craft.desc.snowball_rolls", String.valueOf(profile.snowballRolls()))));
+        }
+
         // 【滋养】—— 蜜饯球的**组合类**特性词条（作者 2026-10-15 定稿的新类别）：
         //
         //   · <b>完整球</b>：携带但**不生效** —— 只在 Shift 折叠信息里露一行「（当前未生效）…」

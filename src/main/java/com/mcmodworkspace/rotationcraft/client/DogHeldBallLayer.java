@@ -47,29 +47,36 @@ public class DogHeldBallLayer extends RenderLayer<WolfRenderState, WolfModel> {
     @Override
     public void submit(PoseStack poseStack, SubmitNodeCollector collector, int lightCoords,
                        WolfRenderState state, float yRot, float xRot) {
-        ItemStackRenderState held = ((DogHeldBallAccess) state).rotationCraft$getDogHeldBall();
+        if (!(state instanceof DogHeldBallAccess access)
+                || !(this.getParentModel() instanceof WolfHeadAccess headAccess)) {
+            return;
+        }
+        ItemStackRenderState held = access.rotationCraft$getDogHeldBall();
         if (held == null || held.isEmpty()) {
             return;
         }
-        var head = ((WolfHeadAccess) this.getParentModel()).rotationCraft$getHead();
+        var head = headAccess.rotationCraft$getHead();
 
         poseStack.pushPose();
-        // ① 先挪到 head 的模型原点（模型单位是 1/16 格）
-        poseStack.translate(head.x / 16.0F, head.y / 16.0F, head.z / 16.0F);
-        // ② 幼年狗整体缩一圈
-        if (state.isBaby) {
-            poseStack.scale(BABY_SCALE, BABY_SCALE, BABY_SCALE);
-        }
-        // ③ 套上 head 的三个旋转，与狐狸那边完全同序
-        poseStack.mulPose(Axis.ZP.rotation(state.headRollAngle));
-        poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
-        poseStack.mulPose(Axis.XP.rotationDegrees(xRot));
-        // ④ 挪到嘴部
-        poseStack.translate(MOUTH_X, MOUTH_Y, MOUTH_Z);
-        // ⑤ 物品「平躺」：狐狸那边也是这一下 X+90°
-        poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+        try {
+            // ① 先挪到 head 的模型原点（模型单位是 1/16 格）
+            poseStack.translate(head.x / 16.0F, head.y / 16.0F, head.z / 16.0F);
+            // ② 幼年狗整体缩一圈
+            if (state.isBaby) {
+                poseStack.scale(BABY_SCALE, BABY_SCALE, BABY_SCALE);
+            }
+            // ③ 套上 head 的三个旋转，与狐狸那边完全同序
+            poseStack.mulPose(Axis.ZP.rotation(state.headRollAngle));
+            poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
+            poseStack.mulPose(Axis.XP.rotationDegrees(xRot));
+            // ④ 挪到嘴部
+            poseStack.translate(MOUTH_X, MOUTH_Y, MOUTH_Z);
+            // ⑤ 物品「平躺」：狐狸那边也是这一下 X+90°
+            poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
 
-        held.submit(poseStack, collector, lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
-        poseStack.popPose();
+            held.submit(poseStack, collector, lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+        } finally {
+            poseStack.popPose();
+        }
     }
 }

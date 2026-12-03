@@ -133,7 +133,7 @@ public class FlailItem extends Item {
             return ItemStack.EMPTY;
         }
         ItemStack inner = flail.get(ModComponents.FLAIL_BALL.get());
-        return inner == null ? ItemStack.EMPTY : inner;
+        return inner == null ? ItemStack.EMPTY : inner.copy();
     }
 
     /**
@@ -219,7 +219,27 @@ public class FlailItem extends Item {
      *
      * <p>调用方一律用 try/finally 置位与复位，别留下烫手状态。</p>
      */
-    public static boolean SLOT_SET_BYPASS = false;
+    private static final ThreadLocal<Boolean> SLOT_SET_BYPASS_TL = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    public static boolean isSlotSetBypass() {
+        return Boolean.TRUE.equals(SLOT_SET_BYPASS_TL.get());
+    }
+
+    public static void setSlotSetBypass(boolean bypass) {
+        if (bypass) {
+            SLOT_SET_BYPASS_TL.set(Boolean.TRUE);
+        } else {
+            SLOT_SET_BYPASS_TL.remove();
+        }
+    }
+
+    private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> TAG_SOLID_BALLS =
+            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "balls/solid"));
+
+    private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> TAG_HOLLOW_BALLS =
+            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID, "balls/hollow"));
 
     /** 设置「已扔出」状态；传 false 恢复成带球的图标 */
     /**
@@ -278,15 +298,8 @@ public class FlailItem extends Item {
         //    所以判据是那两个子标签，不是总标签 `#rotation_craft:balls` ——
         //    雪球系（snowball 子标签）不在其中，自动排除。
         var item = ball.getItem();
-        net.minecraft.tags.TagKey<net.minecraft.world.item.Item> solid =
-                net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
-                        net.minecraft.resources.Identifier.fromNamespaceAndPath(
-                                RotationCraft.MOD_ID, "balls/solid"));
-        net.minecraft.tags.TagKey<net.minecraft.world.item.Item> hollow =
-                net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
-                        net.minecraft.resources.Identifier.fromNamespaceAndPath(
-                                RotationCraft.MOD_ID, "balls/hollow"));
-        if (!item.builtInRegistryHolder().is(solid) && !item.builtInRegistryHolder().is(hollow)) {
+        if (!item.builtInRegistryHolder().is(TAG_SOLID_BALLS)
+                && !item.builtInRegistryHolder().is(TAG_HOLLOW_BALLS)) {
             return false;   // 雪球系等都在这条被挡掉
         }
         // 另外排掉两个原版物品：它们在 solid 标签里，但作者要求不做流星锤

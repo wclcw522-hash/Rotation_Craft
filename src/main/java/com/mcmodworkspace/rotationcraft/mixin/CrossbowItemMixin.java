@@ -94,6 +94,9 @@ public abstract class CrossbowItemMixin {
         // 作者 2026-10-15：这样副手**全程保持是壳**，不再需要「先填充一次副手」那个中间态。
         ItemStack actual = projectile;
         if (com.mcmodworkspace.rotationcraft.BallClusterItem.isCluster(projectile)) {
+            if (level.isClientSide()) {
+                return;
+            }
             actual = com.mcmodworkspace.rotationcraft.BallClusterItem.asBall(projectile);
             if (actual.isEmpty()) {
                 return;   // 空壳：交给原版兜底
@@ -177,6 +180,19 @@ public abstract class CrossbowItemMixin {
         if (shell.isEmpty() || !(shooter instanceof Player player)) {
             return;
         }
+        ItemStack offhand = player.getOffhandItem();
+        if (!offhand.isEmpty() && BallAmmo.isBall(offhand)) {
+            // 装填失败或创造模式未消耗副手临时的那 1 颗球时，先合回球堆避免拆散
+            com.mcmodworkspace.rotationcraft.BallClusterContents before =
+                    com.mcmodworkspace.rotationcraft.BallClusterItem.contents(shell);
+            com.mcmodworkspace.rotationcraft.BallClusterContents after =
+                    before.withAdded(offhand.copyWithCount(1));
+            if (after != before) {
+                com.mcmodworkspace.rotationcraft.BallClusterItem.setContents(shell, after);
+                offhand.shrink(1);
+                player.setItemInHand(InteractionHand.OFF_HAND, offhand.isEmpty() ? ItemStack.EMPTY : offhand);
+            }
+        }
         if (player.getOffhandItem().isEmpty()) {
             player.setItemInHand(InteractionHand.OFF_HAND, shell);
         } else if (!player.getInventory().add(shell)) {
@@ -239,6 +255,9 @@ public abstract class CrossbowItemMixin {
     @Inject(method = "getChargeDuration", at = @At("RETURN"), cancellable = true, require = 0)
     private static void rotationcraft$multiplicativeChargeTime(ItemStack crossbow, LivingEntity user,
                                                           CallbackInfoReturnable<Integer> cir) {
+        if (user == null) {
+            return;
+        }
         Level level = user.level();
         int quick = ModEnchantments.quickChargeLevel(level, crossbow);
         if (quick <= 0) {

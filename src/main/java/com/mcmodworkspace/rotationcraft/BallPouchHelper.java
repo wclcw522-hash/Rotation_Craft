@@ -255,27 +255,44 @@ public final class BallPouchHelper {
         // ⚠️ `withAdded` 会静默失败（满 64 / 不匹配），必须核对返回值 ——
         //    加不进去就当没成，继续试下一个（这是 1.1.0.21 修「丢球」时立的规矩）。
         if (BallClusterItem.isCluster(ball)) {
-            ItemStack probe = BallClusterItem.asBall(ball);
-            if (!probe.isEmpty()) {
-                for (int i = 0; i < 36; i++) {
-                    ItemStack slot = inventory.getItem(i);
-                    if (!BallClusterItem.isCluster(slot)) {
-                        continue;
-                    }
-                    BallClusterContents existing = BallClusterItem.contents(slot);
-                    if (!existing.hasRoom() || !existing.matches(probe)) {
-                        continue;
-                    }
-                    BallClusterContents after = existing.withAdded(probe);
-                    if (after == existing) {
-                        continue;   // 没加进去 → 试下一个壳
-                    }
-                    BallClusterItem.setContents(slot, after);
-                    ball.setCount(0);
-                    return pristine || pouches.isEmpty()
-                            ? Delivery.INVENTORY
-                            : Delivery.INVENTORY_TRANSIT_FULL;
+            boolean allMerged = false;
+            for (int i = 0; i < 36 && !BallClusterItem.contents(ball).isEmpty(); i++) {
+                ItemStack slot = inventory.getItem(i);
+                if (!BallClusterItem.isCluster(slot)) {
+                    continue;
                 }
+                BallClusterContents existing = BallClusterItem.contents(slot);
+                ItemStack probe = BallClusterItem.asBall(ball);
+                if (probe.isEmpty() || !existing.hasRoom() || !existing.matches(probe)) {
+                    continue;
+                }
+                boolean touched = false;
+                while (existing.hasRoom() && !BallClusterItem.contents(ball).isEmpty()) {
+                    ItemStack one = BallClusterItem.takeOne(ball);
+                    if (one.isEmpty()) {
+                        break;
+                    }
+                    BallClusterContents after = existing.withAdded(one);
+                    if (after == existing) {
+                        BallClusterItem.setContents(ball, BallClusterItem.contents(ball).withAdded(one));
+                        break;
+                    }
+                    existing = after;
+                    touched = true;
+                }
+                if (touched) {
+                    BallClusterItem.setContents(slot, existing);
+                }
+                if (BallClusterItem.contents(ball).isEmpty()) {
+                    allMerged = true;
+                    break;
+                }
+            }
+            if (allMerged) {
+                ball.setCount(0);
+                return pristine || pouches.isEmpty()
+                        ? Delivery.INVENTORY
+                        : Delivery.INVENTORY_TRANSIT_FULL;
             }
         }
 

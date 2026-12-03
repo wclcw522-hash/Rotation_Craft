@@ -47,21 +47,12 @@ public final class MoltenBurnApplication {
             return;
         }
         LivingEntity target = event.getEntity();
+        if (target.level().isClientSide()) {
+            return;
+        }
 
-        // ===== 时长：这里**不再**乘金属装备数 =====
-        //
-        // ⚠️ 2026-10-12 审计修正：这里**不再乘**，时长由 applyMoltenBurn 算。
-        //    MoltenBurnEffect.applyMoltenBurn 已经在它那边乘过一次 (1 + 金属件数)，
-        //    这里再乘就是平方；更糟的是那边用的是 Math.max(新, 旧) —— 旧值又是被放大过的，
-        //    反复命中会**指数级增长**（4 件金属就是 ×25 而不是 ×5）。
-        //    所以这一处只保留「等级」逻辑，时长不碰。
-
-        // ===== 等级：已有等级 + ⌊护甲值 / 10⌋，封顶 5 级 =====
-        //
-        // getOldEffectInstance() 是「被这次挂载顶掉的那个旧实例」，
-        // 没有旧实例就是首次挂载、当前等级视作 0。
         MobEffectInstance old = event.getOldEffectInstance();
-        int current = (old == null) ? 0 : old.getAmplifier();
+        int current = (old == null) ? added.getAmplifier() : Math.max(old.getAmplifier(), added.getAmplifier());
         int armorTiers = Math.max(0, (int) (target.getArmorValue() / MoltenBurnEffect.ARMOR_PER_LEVEL));
         added.amplifier = Math.min(current + armorTiers, MoltenBurnEffect.MAX_AMPLIFIER);
     }

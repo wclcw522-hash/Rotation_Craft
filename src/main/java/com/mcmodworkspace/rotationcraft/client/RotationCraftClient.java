@@ -67,6 +67,7 @@ public final class RotationCraftClient {
         @Override
         protected void apply(Void unused, ResourceManager manager, ProfilerFiller profiler) {
             ComboChargeBallRenderer.clearCache();
+            BallClusterSpecialRenderer.clearCache();
         }
     }
 
@@ -121,7 +122,7 @@ public final class RotationCraftClient {
     public static void onRenderGui(RenderGuiEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
-        if (player == null || !player.isUsingItem()) {
+        if (player == null || minecraft.gui.hud.isHidden() || !player.isUsingItem()) {
             return;
         }
 

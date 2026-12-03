@@ -301,11 +301,27 @@ public class ShockEffect extends MobEffect {
      * <p>「被刷新」走的是 {@code MobEffectEvent.Added} 那条路，不在这里清；
      * 刷新时 {@link #onEntityTickPost} 会把总时长跟着更新。</p>
      */
+    public static void clearRuntimeCaches() {
+        LOCKS.clear();
+    }
+
     @SubscribeEvent
     public static void onExpired(MobEffectEvent.Expired event) {
-        if (event.getEffectInstance().is(ModEffects.SHOCK)) {
+        if (event.getEffectInstance() != null && event.getEffectInstance().is(ModEffects.SHOCK)) {
             LOCKS.remove(event.getEntity().getUUID());
         }
+    }
+
+    @SubscribeEvent
+    public static void onRemoved(MobEffectEvent.Remove event) {
+        if (event.getEffectInstance() != null && event.getEffectInstance().is(ModEffects.SHOCK)) {
+            LOCKS.remove(event.getEntity().getUUID());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        LOCKS.remove(event.getEntity().getUUID());
     }
 
     /**

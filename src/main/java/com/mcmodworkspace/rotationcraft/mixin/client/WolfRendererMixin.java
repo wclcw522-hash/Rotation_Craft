@@ -43,13 +43,17 @@ public abstract class WolfRendererMixin {
     @Inject(method = "extractRenderState", at = @At("TAIL"), require = 0)
     private void rotationCraft$extractDogHeldBall(Wolf entity, WolfRenderState state,
                                                   float partialTicks, CallbackInfo ci) {
+        if (!(state instanceof DogHeldBallAccess access)) {
+            return;
+        }
         ItemStack held = entity.getData(ModAttachments.DOG_HELD_BALL.get());
         if (held.isEmpty()) {
-            return;   // 嘴里没东西 ⇒ 保持空 state（下一帧会被 clear 掉）
+            access.rotationCraft$getDogHeldBall().clear();
+            return;
         }
         // 与 FoxRenderer 里那一行完全同构：GROUND 上下文 ⇒ 物品平躺，像被叼着
         net.minecraft.client.Minecraft.getInstance().getItemModelResolver().updateForLiving(
-                ((DogHeldBallAccess) state).rotationCraft$getDogHeldBall(),
+                access.rotationCraft$getDogHeldBall(),
                 held, ItemDisplayContext.GROUND, entity);
     }
 }

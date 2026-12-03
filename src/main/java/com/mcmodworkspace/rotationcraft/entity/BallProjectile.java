@@ -73,8 +73,10 @@ public class BallProjectile extends BallPhysicsCore {
     protected void enforceCapTick() {
         if (this.level() instanceof net.minecraft.server.level.ServerLevel capLevel) {
             long now = capLevel.getGameTime();
-            if (now % BALL_CAP_CHECK_INTERVAL == 0L && now != ballCapLastCheckTick) {
-                ballCapLastCheckTick = now;
+            net.minecraft.resources.ResourceKey<Level> dim = capLevel.dimension();
+            Long last = BALL_CAP_LAST_CHECK.get(dim);
+            if (now % BALL_CAP_CHECK_INTERVAL == 0L && (last == null || last != now)) {
+                BALL_CAP_LAST_CHECK.put(dim, now);
                 enforceBallCap(capLevel);
             }
         }

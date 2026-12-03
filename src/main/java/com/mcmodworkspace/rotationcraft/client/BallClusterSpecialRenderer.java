@@ -74,13 +74,40 @@ public class BallClusterSpecialRenderer implements SpecialModelRenderer<ItemStac
      * <p>封顶淘汰最久没用的那张：一张 16×16 的图只有 1 KB，真正要节制的是
      * 注册进纹理管理器的 {@code DynamicTexture} 条目数（与弩那边同一个理由）。</p>
      */
+    private static final java.util.Map<net.minecraft.world.item.Item, java.util.Optional<Identifier>> ITEM_TEXTURES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private static final java.util.Map<String, Identifier> COMBO_TEXTURES =
-            new java.util.LinkedHashMap<>(16, 0.75F, true) {
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75F, true) {
                 @Override
                 protected boolean removeEldestEntry(java.util.Map.Entry<String, Identifier> eldest) {
-                    return size() > 64;
+                    if (size() > 64) {
+                        releaseTexture(eldest.getValue());
+                        return true;
+                    }
+                    return false;
                 }
-            };
+            });
+
+    private static void releaseTexture(Identifier id) {
+        if (id == null) {
+            return;
+        }
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc != null) {
+            mc.getTextureManager().release(id);
+        }
+    }
+
+    public static void clearCache() {
+        ITEM_TEXTURES.clear();
+        synchronized (COMBO_TEXTURES) {
+            for (Identifier id : COMBO_TEXTURES.values()) {
+                releaseTexture(id);
+            }
+            COMBO_TEXTURES.clear();
+        }
+    }
 
     @Override
     public ItemStack extractArgument(ItemStack shell) {
@@ -104,21 +131,24 @@ public class BallClusterSpecialRenderer implements SpecialModelRenderer<ItemStac
             return;   // 既不是普通球、也合成不出组合球 → 不画
         }
 
-        float charge = chargeProgress();
+        float charge = chargeProgress(inner);
 
         poseStack.pushPose();
-        // ★ 与 ComboChargeBallRenderer 完全同一个手法：先在**模型空间**里摆顶点（0..16），
-        //   提交前统一乘 1/16 —— 于是屏幕上几何正好 0..1（= 1 格），不需要任何离心位移。
-        poseStack.scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
+        try {
+            // ★ 与 ComboChargeBallRenderer 完全同一个手法：先在**模型空间**里摆顶点（0..16），
+            //   提交前统一乘 1/16 —— 于是屏幕上几何正好 0..1（= 1 格），不需要任何离心位移。
+            poseStack.scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
 
-        // 蓄力表现：球随蓄力变大（作者 2026-10-15：「按住右键还是不显示蓄力」）
-        if (charge > 0.0F) {
-            float s = 1.0F + 0.35F * charge;
-            poseStack.scale(s, s, s);
+            // 蓄力表现：球随蓄力变大（作者 2026-10-15：「按住右键还是不显示蓄力」）
+            if (charge > 0.0F) {
+                float s = 1.0F + 0.35F * charge;
+                poseStack.scale(s, s, s);
+            }
+
+            drawQuad(poseStack, collector, texture, lightCoords, overlayCoords);
+        } finally {
+            poseStack.popPose();
         }
-
-        drawQuad(poseStack, collector, texture, lightCoords, overlayCoords);
-        poseStack.popPose();
     }
 
     /**
@@ -138,18 +168,19 @@ public class BallClusterSpecialRenderer implements SpecialModelRenderer<ItemStac
         if (ball.is(com.mcmodworkspace.rotationcraft.ModItems.COMBO_BALL.get())) {
             return composedComboTexture(ball);
         }
-        Identifier id = BuiltInRegistries.ITEM.getKey(ball.getItem());
-        if (!RotationCraft.MOD_ID.equals(id.getNamespace())) {
-            return null;
-        }
-        Identifier texture = Identifier.fromNamespaceAndPath(id.getNamespace(),
-                "textures/item/" + id.getPath() + ".png");
-        // 确认文件真的在 —— 否则渲染管线会拿到 missingno 那张紫黑格
-        if (net.minecraft.client.Minecraft.getInstance().getResourceManager()
-                .getResource(texture).isEmpty()) {
-            return null;
-        }
-        return texture;
+        return ITEM_TEXTURES.computeIfAbsent(ball.getItem(), item -> {
+            Identifier id = BuiltInRegistries.ITEM.getKey(item);
+            if (!RotationCraft.MOD_ID.equals(id.getNamespace())) {
+                return java.util.Optional.empty();
+            }
+            Identifier texture = Identifier.fromNamespaceAndPath(id.getNamespace(),
+                    "textures/item/" + id.getPath() + ".png");
+            if (net.minecraft.client.Minecraft.getInstance().getResourceManager()
+                    .getResource(texture).isEmpty()) {
+                return java.util.Optional.empty();
+            }
+            return java.util.Optional.of(texture);
+        }).orElse(null);
     }
 
     /**
@@ -184,7 +215,7 @@ public class BallClusterSpecialRenderer implements SpecialModelRenderer<ItemStac
             return null;
         }
 
-        String cacheKey = java.util.Arrays.toString(slots);
+        String cacheKey = slots[0] + "_" + slots[1] + "_" + slots[2] + "_" + slots[3];
         Identifier cached = COMBO_TEXTURES.get(cacheKey);
         if (cached != null) {
             return cached;
@@ -229,7 +260,7 @@ public class BallClusterSpecialRenderer implements SpecialModelRenderer<ItemStac
         }
 
         Identifier id = Identifier.fromNamespaceAndPath(RotationCraft.MOD_ID,
-                "ball_cluster_combo/" + Integer.toHexString(java.util.Arrays.hashCode(slots)));
+                "ball_cluster_combo/" + slots[0] + "_" + slots[1] + "_" + slots[2] + "_" + slots[3]);
         net.minecraft.client.Minecraft.getInstance().getTextureManager().register(id,
                 new net.minecraft.client.renderer.texture.DynamicTexture(
                         () -> "rotation_craft ball cluster " + cacheKey, canvas));
@@ -282,7 +313,7 @@ public class BallClusterSpecialRenderer implements SpecialModelRenderer<ItemStac
      * 给出 —— 那里只有「壳里那颗球本身可蓄力」时才返回大于 0 的值，
      * 所以不可蓄力的球不会走到蓄力分支。</p>
      */
-    private static float chargeProgress() {
+    private static float chargeProgress(ItemStack renderedInner) {
         try {
             net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
             net.minecraft.client.player.LocalPlayer player = minecraft.player;
@@ -290,7 +321,11 @@ public class BallClusterSpecialRenderer implements SpecialModelRenderer<ItemStac
                 return 0.0F;
             }
             ItemStack using = player.getUseItem();
-            if (using.isEmpty()) {
+            if (using.isEmpty() || !BallClusterItem.isCluster(using)) {
+                return 0.0F;
+            }
+            ItemStack usingInner = BallClusterItem.contents(using).icon();
+            if (usingInner.isEmpty() || !ItemStack.isSameItemSameComponents(usingInner, renderedInner)) {
                 return 0.0F;
             }
             int total = using.getUseDuration(player);

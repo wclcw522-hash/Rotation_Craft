@@ -187,6 +187,13 @@
                     "type": "minecraft:model",
                     "model": "rotation_craft:item/crossbow_ball_echo_ball"
                 }
+            },
+            {
+                "when": "rotation_craft:ice_ball",
+                "model": {
+                    "type": "minecraft:model",
+                    "model": "rotation_craft:item/crossbow_ball_ice_ball"
+                }
             }
         ],
         "fallback": {

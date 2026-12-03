@@ -136,6 +136,13 @@
           "type": "minecraft:model",
           "model": "rotation_craft:item/ball_quarter_18"
         }
+      },
+      {
+        "when": 19,
+        "model": {
+          "type": "minecraft:model",
+          "model": "rotation_craft:item/ball_quarter_19"
+        }
       }
     ],
     "fallback": {

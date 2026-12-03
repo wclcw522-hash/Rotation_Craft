@@ -119,13 +119,28 @@ public class RadialMenuScreen extends Screen {
 
     /** 本页要展示的弹药（已按数量从多到少排好） */
     private final List<ItemStack> kinds;
+    private final List<String> cachedCounts;
+    private final List<List<Component>> cachedDescs;
 
     public RadialMenuScreen() {
         super(Component.translatable("gui.rotation_craft.radial_menu"));
         Minecraft minecraft = Minecraft.getInstance();
-        this.kinds = minecraft.player == null
-                ? new ArrayList<>()
-                : BallAmmoSelection.sortedKinds(minecraft.player);
+        List<BallAmmoSelection.AmmoKind> entries = minecraft.player == null
+                ? List.of()
+                : BallAmmoSelection.inventory(minecraft.player);
+        this.kinds = new ArrayList<>(entries.size());
+        this.cachedCounts = new ArrayList<>(entries.size());
+        this.cachedDescs = new ArrayList<>(entries.size());
+        for (BallAmmoSelection.AmmoKind entry : entries) {
+            this.kinds.add(entry.sample());
+            this.cachedCounts.add(String.valueOf(entry.count()));
+            List<String> rawLines = describe(entry.sample());
+            List<Component> compLines = new ArrayList<>(rawLines.size());
+            for (String line : rawLines) {
+                compLines.add(Component.literal(line));
+            }
+            this.cachedDescs.add(compLines);
+        }
     }
 
     /** 总页数（至少一页，哪怕一个弹药都没有） */
@@ -170,11 +185,20 @@ public class RadialMenuScreen extends Screen {
         }
     }
 
-    /** R 键现在物理上还按着吗 */
+    /** R 键或鼠标绑定键现在物理上还按着吗 */
     private boolean radialHeld() {
         Minecraft minecraft = Minecraft.getInstance();
-        int code = BallPouchKeys.RADIAL_MENU.getKey().getValue();
-        return InputConstants.isKeyDown(minecraft.getWindow(), code);
+        var window = minecraft.getWindow();
+        InputConstants.Key key = BallPouchKeys.RADIAL_MENU.getKey();
+        if (key.getType() == InputConstants.Type.KEYSYM
+                && key.getValue() != InputConstants.UNKNOWN.getValue()) {
+            return InputConstants.isKeyDown(window, key.getValue());
+        }
+        if (key.getType() == InputConstants.Type.MOUSE) {
+            return org.lwjgl.glfw.GLFW.glfwGetMouseButton(window.handle(), key.getValue())
+                    == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+        }
+        return false;
     }
 
     /** 松手时的收尾：指针落在哪个弹药上就选中它，然后关闭菜单 */
@@ -213,8 +237,13 @@ public class RadialMenuScreen extends Screen {
     /** 当前鼠标的 GUI 坐标（屏幕像素 → GUI 缩放） */
     private int[] currentMousePos() {
         Minecraft minecraft = Minecraft.getInstance();
-        double scaleX = (double) this.width / minecraft.getWindow().getScreenWidth();
-        double scaleY = (double) this.height / minecraft.getWindow().getScreenHeight();
+        int sw = minecraft.getWindow().getScreenWidth();
+        int sh = minecraft.getWindow().getScreenHeight();
+        if (sw <= 0 || sh <= 0) {
+            return new int[]{0, 0};
+        }
+        double scaleX = (double) this.width / sw;
+        double scaleY = (double) this.height / sh;
         return new int[]{
                 (int) (minecraft.mouseHandler.xpos() * scaleX),
                 (int) (minecraft.mouseHandler.ypos() * scaleY)
@@ -240,7 +269,7 @@ public class RadialMenuScreen extends Screen {
             if (flatIndex >= this.kinds.size()) {
                 break;
             }
-            renderAmmoSlot(graphics, centerX, centerY, i, this.kinds.get(flatIndex), mouseX, mouseY);
+            renderAmmoSlot(graphics, centerX, centerY, i, flatIndex, mouseX, mouseY);
         }
 
         // ② 中心圆：左右两个半圆就是翻页键
@@ -304,7 +333,8 @@ public class RadialMenuScreen extends Screen {
      * 竖着排在图标外侧、整体居中。这样三行之间、以及与邻格之间都不会互相压。</p>
      */
     private void renderAmmoSlot(GuiGraphicsExtractor graphics, int centerX, int centerY,
-                                int slotIndex, ItemStack ammo, int mouseX, int mouseY) {
+                                int slotIndex, int flatIndex, int mouseX, int mouseY) {
+        ItemStack ammo = this.kinds.get(flatIndex);
         float angle = angleFor(slotIndex);
         int[] icon = pointAt(angle, ICON_RADIUS, centerX, centerY);
         boolean hovered = isHovered(icon, mouseX, mouseY);
@@ -314,23 +344,19 @@ public class RadialMenuScreen extends Screen {
         graphics.fill(icon[0] - 13, icon[1] - 13, icon[0] + 13, icon[1] + 13,
                 hovered ? 0x60FFD166 : 0x40202020);
 
-        // ① 图标（靠圆心），数量压在它右下角 —— 跟原版物品格的画法一致
+        // ① 图标（靠圆心），数量直接读打开菜单时算好的缓存
         graphics.item(ammo, icon[0] - 8, icon[1] - 8);
-        Minecraft minecraft = Minecraft.getInstance();
-        int count = minecraft.player == null ? 0
-                : BallAmmoSelection.countOf(minecraft.player, ammo);
-        String amount = String.valueOf(count);
+        String amount = this.cachedCounts.get(flatIndex);
         graphics.text(this.font, amount, icon[0] + 8 - this.font.width(amount), icon[1] + 5,
                 0xFFFFFFFF, true);
 
-        // ② 三行文字当作一整块，整体居中排在图标外侧
-        List<String> lines = describe(ammo);
+        // ② 三行文字直接读预计算 Component，零背包扫描与零字符串分配
+        List<Component> lines = this.cachedDescs.get(flatIndex);
         int[] block = pointAt(angle, TEXT_RADIUS, centerX, centerY);
         int top = block[1] - (lines.size() - 1) * LINE_SPACING / 2;
         for (int i = 0; i < lines.size(); i++) {
-            // 第一行是名字，给它亮一档；后面两行用次级灰
             int lineColor = i == 0 ? color : (hovered ? COLOR_HIGHLIGHT : COLOR_SUB);
-            drawCentered(graphics, Component.literal(lines.get(i)),
+            drawCentered(graphics, lines.get(i),
                     block[0], top + i * LINE_SPACING, lineColor, TEXT_SCALE);
         }
     }
@@ -473,6 +499,7 @@ public class RadialMenuScreen extends Screen {
         if (slot >= 0) {
             if (slot == CANCEL_SLOT) {
                 select(ItemStack.EMPTY);
+                this.onClose();
                 return true;
             }
             int ammoIndex = pageOffset() + (slot - 1);

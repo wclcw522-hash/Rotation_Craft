@@ -369,10 +369,11 @@ public final class BallExtraTraits {
         //   「站在出手点上，有没有词条想改我的初始航向」。
         dir = steerPath(ball, from, dir);
         Vec3 lastPoint = from;
+        double remainingRange = range;
 
-        for (int bounce = 0; bounce <= maxBounces; bounce++) {
-            // ① 从当前点朝当前方向射到距离上限（锤头 = 线长，球 = 256）
-            Vec3 to = cursor.add(dir.scale(range));
+        for (int bounce = 0; bounce <= maxBounces && remainingRange > 1.0E-3D; bounce++) {
+            // ① 从当前点朝当前方向射到剩余射程上限
+            Vec3 to = cursor.add(dir.scale(remainingRange));
             BlockHitResult hit = level.clip(new ClipContext(cursor, to,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
             boolean miss = hit.getType() == HitResult.Type.MISS;
@@ -381,25 +382,13 @@ public final class BallExtraTraits {
             // ② 这一段：路径特效 + 路径判定 + 落点那一整套（音效 / 音爆 / 范围伤害 / 效果）
             shriekSegment(ball, level, cursor, end, armorPiercing, owner, miss);
             lastPoint = end;
+            remainingRange -= cursor.distanceTo(end);
 
-            // ②' **轨迹修正链**（作者 2026-10-17 指定：要接口，不要专用钩子）
-            //
-            //     几何射线是一次算完的，所以任何「会改轨迹的词条」原本都吃不到。
-            //     这里在**每一段算完之后**把整条修正器链跑一遍（见 PATH_MODIFIERS），
-            //     谁来改轨迹谁实现 ShriekPathModifier 并登记，不用再动这个循环。
-            //     现有：【智慧】索敌转向。
+            // ②' **轨迹修正链**
             dir = steerPath(ball, end, dir);
 
             if (miss) {
-                // ⚠️⚠️ **不能 break**（作者 2026-10-17 报的「直接打出去还是直线」就是它）。
-                //
-                //     `ClipContext` 只判**方块**、不判实体。所以朝怪/空地打出去时射线必然 `MISS`，
-                //     原来这里直接 break ⇒ **只算了一段** ⇒ 上面 steerPath 算出来的拐向被丢弃
-                //     ⇒ 只有撞墙（不 miss）才进得了第二段 ⇒ 表现就是「要反弹一下才拐」。
-                //
-                //     正确做法：没撞到东西时把**这一段终点当作新的起点继续走**（方向用修正后的），
-                //     直到用完段数或用完距离。这样「直线飞出一段 → 拐向 → 再飞一段」才成立。
-                if (bounce >= maxBounces || cursor.distanceTo(from) >= range) {
+                if (bounce >= maxBounces || remainingRange <= 1.0E-3D) {
                     break;   // 段数或总射程用完了
                 }
                 cursor = end;

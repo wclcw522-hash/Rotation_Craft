@@ -1,13 +1,14 @@
 package com.mcmodworkspace.rotationcraft;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 import java.util.function.Consumer;
 
@@ -165,9 +166,11 @@ public class BallItem extends Item {
 
     /** 客户端是否为创造模式；服务端或取不到玩家时一律返回 false */
     private static boolean isClientCreative() {
+        if (FMLEnvironment.getDist() != Dist.CLIENT) {
+            return false;
+        }
         try {
-            Minecraft minecraft = Minecraft.getInstance();
-            return minecraft.player != null && minecraft.player.isCreative();
+            return com.mcmodworkspace.rotationcraft.client.ClientInputHelper.isClientCreative();
         } catch (Throwable ignored) {
             return false;
         }
@@ -217,9 +220,11 @@ public class BallItem extends Item {
      * 本身。只在客户端有 {@code Minecraft} 类，所以用 try/catch 兜住 —— 取不到就当没按。</p>
      */
     private static boolean isShiftDown() {
+        if (FMLEnvironment.getDist() != Dist.CLIENT) {
+            return false;
+        }
         try {
-            Minecraft minecraft = Minecraft.getInstance();
-            return minecraft != null && minecraft.hasShiftDown();
+            return com.mcmodworkspace.rotationcraft.client.ClientInputHelper.isShiftDown();
         } catch (Throwable ignored) {
             return false;
         }

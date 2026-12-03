@@ -223,14 +223,13 @@ public final class BallTidyButton {
         final int left = screen.getGuiLeft();
         final int top = screen.getGuiTop();
 
-        // ① 有合成书 ⇒ 贴在它正左边
-        if (screen instanceof net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen<?>) {
+        // ① 仅原版玩家背包的合成书在 (104, 61)，工作台/熔炉合成书在左侧会盖住输出槽位
+        if (screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen) {
             final int bookLeft = left + RECIPE_BOOK_X;
             final int bookTop = top + RECIPE_BOOK_Y;
-            return new int[] {
-                    bookLeft - GAP - SIZE,                       // 正左边，隔 GAP
-                    bookTop + (RECIPE_BOOK_H - SIZE) / 2          // 在合成书按钮里垂直居中
-            };
+            return clampToScreen(screen,
+                    bookLeft - GAP - SIZE,
+                    bookTop + (RECIPE_BOOK_H - SIZE) / 2);
         }
 
         // ② 没有合成书 ⇒ 玩家背包**右上那一格**向右的外面
@@ -260,9 +259,14 @@ public final class BallTidyButton {
         }
         final int slotLeft = left + topRight.x;
         final int slotTop = top + topRight.y;
-        return new int[] {
-                slotLeft + SLOT_SIZE + GAP,                    // 右上那一格的右边，隔 GAP
-                slotTop + (SLOT_SIZE - SIZE) / 2                // 与那一格垂直居中
-        };
+        return clampToScreen(screen,
+                slotLeft + SLOT_SIZE + GAP,
+                slotTop + (SLOT_SIZE - SIZE) / 2);
+    }
+
+    private static int[] clampToScreen(AbstractContainerScreen<?> screen, int x, int y) {
+        int clampedX = Math.max(2, Math.min(x, Math.max(2, screen.width - SIZE - 2)));
+        int clampedY = Math.max(2, Math.min(y, Math.max(2, screen.height - SIZE - 2)));
+        return new int[] { clampedX, clampedY };
     }
 }

@@ -54,6 +54,10 @@ public final class BallPickupHandler {
     private static final java.util.Map<java.util.UUID, Long> DROP_LOCK =
             new java.util.concurrent.ConcurrentHashMap<>();
 
+    public static void clearRuntimeCaches() {
+        DROP_LOCK.clear();
+    }
+
     /** Q 丢出的是球 → 记一段「别再自动捡回来」的冷却 */
     @net.neoforged.bus.api.SubscribeEvent
     public static void onItemToss(net.neoforged.neoforge.event.entity.item.ItemTossEvent event) {
@@ -87,18 +91,21 @@ public final class BallPickupHandler {
 
     @SubscribeEvent
     public static void onPickup(ItemEntityPickupEvent.Pre event) {
-        // ⚠️ **先判「刚 Q 丢过球」**（作者 2026-10-11 指定：丢出后 5 秒关闭自动拾取）。
-        //    必须放在最前面 —— 放后面的话，收纳袋那边已经把这个球安排进袋子了，
-        //    再拦也来不及（球已经不在世界里了）。
-        if (event.getPlayer() instanceof Player p && isDropLocked(p)) {
-            // ⚠️ 这个事件**不可取消** —— NeoForge 给的是 setCanPickup（不是 setCanceled）
-            event.setCanPickup(net.minecraft.util.TriState.FALSE);
+        if (event.canPickup() == net.minecraft.util.TriState.FALSE) {
             return;
         }
         ItemEntity itemEntity = event.getItemEntity();
+        if (itemEntity.hasPickUpDelay()) {
+            return;
+        }
         ItemStack stack = itemEntity.getItem();
         if (!BallAmmo.isBall(stack)) {
-            return;   // 不是球，不插手
+            return;   // 不是球，不插手 —— 必须排在丢球冷却前面，否则 5 秒内全物品捡不起来
+        }
+        // ⚠️ **先判「刚 Q 丢过球」**（作者 2026-10-11 指定：丢出后 5 秒关闭自动拾取）。
+        if (event.getPlayer() instanceof Player p && isDropLocked(p)) {
+            event.setCanPickup(net.minecraft.util.TriState.FALSE);
+            return;
         }
 
         Player player = event.getPlayer();
@@ -169,6 +176,9 @@ public final class BallPickupHandler {
         event.setCanPickup(TriState.FALSE);
         if (stack.isEmpty()) {
             itemEntity.discard();
+        }
+        if (event.getPlayer() != null && !event.getPlayer().level().isClientSide()) {
+            BallPouchHelper.syncPouchToClient(event.getPlayer());
         }
     }
 }

@@ -74,7 +74,7 @@ public abstract class AbstractContainerMenuMixin {
             return;
         }
         DIAG_CUT_COUNT++;
-        com.mcmodworkspace.rotationcraft.RotationCraft.LOGGER.info(
+        com.mcmodworkspace.rotationcraft.RotationCraft.LOGGER.debug(
                 "[切球] {} | quickMove={} pickUp={} | 材料={}x{} cluster={} combo={} | selected={} 产物槽={}x{}",
                 stage, quickMove, pickUp,
                 material.getItem(), material.getCount(), cluster, combo,
@@ -133,13 +133,14 @@ public abstract class AbstractContainerMenuMixin {
                 && slotId >= 0 && slotId < self.slots.size()
                 && BallClusterItem.isCluster(self.getCarried())) {
             Slot target = self.slots.get(slotId);
-            if (target.getItem().isEmpty() && target.mayPlace(self.getCarried())) {
+            ItemStack preview = BallClusterItem.asBall(self.getCarried());
+            if (!preview.isEmpty() && target.getItem().isEmpty()
+                    && target.isActive() && target.allowModification(player)
+                    && target.mayPlace(preview)) {
                 ItemStack carried = self.getCarried();
-                // takeOne 就地取走壳里**耐久最低**那颗（与右键取一颗、切石机同一条口径）
                 ItemStack one = BallClusterItem.takeOne(carried);
                 if (!one.isEmpty()) {
                     target.set(one);
-                    // 壳被掏空时 takeOne 已经把组件摘干净了 —— 那光标上就该真的空掉
                     self.setCarried(BallClusterItem.contents(carried).isEmpty()
                             ? ItemStack.EMPTY
                             : carried);
@@ -164,36 +165,28 @@ public abstract class AbstractContainerMenuMixin {
         //    现在两端都跑：客户端改本地立刻可见，服务端改权威，再由同步包对齐。
         if (input == ContainerInput.PICKUP && button == 1
                 && slotId >= 0 && slotId < self.slots.size()) {
+            Slot targetSlot = self.slots.get(slotId);
             ItemStack carriedBall = self.getCarried();
-            ItemStack targetShell = self.slots.get(slotId).getItem();
+            ItemStack targetShell = targetSlot.getItem();
             if (!carriedBall.isEmpty() && com.mcmodworkspace.rotationcraft.BallAmmo.isBall(carriedBall)
-                    && !targetShell.isEmpty() && BallClusterItem.isCluster(targetShell)) {
+                    && !targetShell.isEmpty() && BallClusterItem.isCluster(targetShell)
+                    && targetSlot.isActive() && targetSlot.allowModification(player)
+                    && targetSlot.mayPickup(player)) {
                 BallClusterContents existing = BallClusterItem.contents(targetShell);
-                // 同球种（matches 只比球种、不比档位）+ 还有空位；withAdded 失败会返回同一引用
                 if (existing.hasRoom() && existing.matches(carriedBall)) {
                     BallClusterContents after = existing.withAdded(carriedBall);
                     if (after != existing) {
-                        // ⚠️⚠️ **必须「复制 → 改组件 → 写回槽位」**，不能直接改 getItem() 返回的那个对象。
-                        //
-                        //    这是本方法里相邻两个分支的既有写法，我原先没照着来：
-                        //      · ② 落一颗（L85）：`target.set(one)`
-                        //      · ③ 取一组（L184/188）：`slot.setByPlayer(shellAfter)`
-                        //    只有 ②' 直接 `setContents(targetShell, after)` —— 改的是从槽位取出来的那个
-                        //    ItemStack，**不会触发槽位更新**，服务端与客户端都看不到变化 ⇒ 表现为「放不进去」。
                         ItemStack shellAfter = targetShell.copy();
                         BallClusterItem.setContents(shellAfter, after);
-                        self.slots.get(slotId).setByPlayer(shellAfter);
-
-                        // 光标上按**实际放进去的数量**扣减（作者 2026-10-18：一次全放进去）。
-                        // withAdded 内部是 `add = min(ball.getCount(), room)` ——
-                        // 空间够就整摞收下、不够就收 room 个，所以这里不能写死 shrink(1)。
-                        // 差值 = 这次真正进壳的颗数。
-                        int added = after.size() - existing.size();
-                        carriedBall.shrink(added);
-                        self.setCarried(carriedBall.isEmpty() ? ItemStack.EMPTY : carriedBall);
-                        self.broadcastChanges();
-                        ci.cancel();
-                        return;
+                        if (targetSlot.mayPlace(shellAfter)) {
+                            targetSlot.setByPlayer(shellAfter);
+                            int added = after.size() - existing.size();
+                            carriedBall.shrink(added);
+                            self.setCarried(carriedBall.isEmpty() ? ItemStack.EMPTY : carriedBall);
+                            self.broadcastChanges();
+                            ci.cancel();
+                            return;
+                        }
                     }
                 }
             }
@@ -233,11 +226,12 @@ public abstract class AbstractContainerMenuMixin {
         if (groupSize <= 0 || balls.isEmpty()) {
             return;
         }
-        // 同组球组件完全一致 ⇒ 一个数量 groupSize 的栈就代表它们全部
-        ItemStack taken = balls.get(0).copyWithCount(groupSize);
+        int actualGroup = Math.min(groupSize, balls.get(0).getMaxStackSize());
+        // 同组球组件完全一致 ⇒ 一个数量 actualGroup 的栈就代表它们全部
+        ItemStack taken = balls.get(0).copyWithCount(actualGroup);
 
         // 剩余写回同一个槽（壳只占一格，掏空了那一格就消失）
-        BallClusterContents rest = contents.withoutFirst(groupSize);
+        BallClusterContents rest = contents.withoutFirst(actualGroup);
         if (rest.isEmpty()) {
             slot.setByPlayer(ItemStack.EMPTY);
         } else {
@@ -247,8 +241,8 @@ public abstract class AbstractContainerMenuMixin {
         }
 
         self.setCarried(taken);   // 放到光标上
-        self.broadcastChanges();
         slot.onTake(player, taken);
+        self.broadcastChanges();
         ci.cancel();              // 挡掉原版的「拿起整个球堆」
     }
 
@@ -438,15 +432,12 @@ public abstract class AbstractContainerMenuMixin {
             menu.clickMenuButton(player, selected);
             ItemStack product = resultSlot.getItem().copy();
             if (product.isEmpty()) {
-                // 算不出产物（不该发生）→ 把球堆放回去收手，绝不吞球
-                inputSlot.set(hasRest ? rest : ItemStack.EMPTY);
+                // 算不出产物（不该发生）→ 把刚取出的那一颗也完整退回材料格，绝不吞球
+                inputSlot.set(material);
                 break;
             }
 
             // ===== 产物交出去 =====
-            // 左键：光标空就拿在手上；光标上已是同种产物就**叠加上去**
-            // （能不能叠上面已经判过，这里直接加）
-            // Shift 左键：直接进背包；背包满了这一份掉脚下然后收手
             if (pickUp) {
                 ItemStack cur = self.getCarried();
                 if (cur.isEmpty()) {
@@ -456,22 +447,20 @@ public abstract class AbstractContainerMenuMixin {
                     self.setCarried(cur);
                 }
             } else if (!player.getInventory().add(product)) {
-                // 背包满了：这一份掉脚下，然后收手（剩下的留在材料格里）
+                // 背包满了：这一份掉脚下；若是组合球也要先把另外 3 片补发/掉出再收手，绝不吞片
                 player.drop(product, false);
+                if (isCombo) {
+                    rotationcraft$giveRestPieces(player, one, product);
+                }
                 inputSlot.set(hasRest ? rest : ItemStack.EMPTY);
                 made++;
                 break;
             }
 
-            // ===== 组合球：把「来源与产物槽不同的那几份」补进背包 =====
-            // 产物槽里只放得下「与第一份同来源的那几份」（同来源可以叠），
-            // 其余份在这里发出去；背包塞不下就直接扔地上（作者指定）。
             if (isCombo) {
-                // 一次性诊断（作者 2026-11-02：「用光标一个一个点产物槽都不会多产物，
-                // 为什么 shift 一键合成就会多呢？」——先看清 shift 这条路上到底发生了什么）
                 if (!DIAG_CUT) {
                     DIAG_CUT = true;
-                    com.mcmodworkspace.rotationcraft.RotationCraft.LOGGER.info(
+                    com.mcmodworkspace.rotationcraft.RotationCraft.LOGGER.debug(
                             "[切球诊断] quickMove={} pickUp={} product={}x{} keptSource={} 材料={}",
                             quickMove, pickUp, product.getItem(), product.getCount(),
                             product.get(com.mcmodworkspace.rotationcraft.ModComponents.FRAGMENT_SOURCE.get()),

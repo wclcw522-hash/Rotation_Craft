@@ -136,6 +136,13 @@
           "type": "minecraft:model",
           "model": "rotation_craft:item/ball_half_18"
         }
+      },
+      {
+        "when": 19,
+        "model": {
+          "type": "minecraft:model",
+          "model": "rotation_craft:item/ball_half_19"
+        }
       }
     ],
     "fallback": {

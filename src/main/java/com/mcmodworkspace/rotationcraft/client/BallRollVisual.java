@@ -73,6 +73,10 @@ final class BallRollVisual {
      * 每帧更新一次累积姿态，结果写进 {@code out}。
      */
     void update(BallProjectile entity, float radius, Quaternionf out) {
+        if (this.lastPositions.size() > 512) {
+            this.lastPositions.clear();
+            this.orientations.clear();
+        }
         int id = entity.getId();
         Vec3 now = entity.position();
         Vec3 last = this.lastPositions.put(id, now);

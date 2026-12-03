@@ -220,7 +220,10 @@ public record BallClusterContents(ItemStack icon, List<ItemStack> balls) {
      * <p>塞完重新按耐久升序排一次（见类注释里的排序约定）。</p>
      */
     public BallClusterContents withAdded(ItemStack ball) {
-        if (ball.isEmpty() || this.balls.size() >= MAX_BALLS) {
+        if (ball.isEmpty() || this.balls.size() >= MAX_BALLS
+                || BallClusterItem.isCluster(ball)
+                || BallPouchItem.isPouch(ball)
+                || !BallAmmo.isBall(ball)) {
             return this;
         }
         ItemStack iconNow = this.icon.isEmpty() ? ball.copyWithCount(1) : this.icon;

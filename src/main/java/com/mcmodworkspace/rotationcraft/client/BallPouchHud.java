@@ -74,8 +74,8 @@ public final class BallPouchHud implements GuiLayer {
     public void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
-        // HUD 被隐藏时（F1）不画 —— 26.x 的开关在 Hud 上，不在 Options 里
-        if (player == null || minecraft.gui.hud.isHidden()) {
+        // HUD 被隐藏（F1）或旁观模式时不画
+        if (player == null || player.isSpectator() || minecraft.gui.hud.isHidden()) {
             return;
         }
 

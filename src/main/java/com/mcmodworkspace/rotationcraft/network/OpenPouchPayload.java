@@ -40,7 +40,9 @@ public record OpenPouchPayload() implements CustomPacketPayload {
 
     /** 服务端处理：打开玩家饰品栏里的收纳袋 */
     public static void handle(OpenPouchPayload payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) {
+        if (!(context.player() instanceof ServerPlayer player)
+                || !player.isAlive()
+                || player.isSpectator()) {
             return;
         }
         // 没装 Curios、或者饰品栏里没有袋子时什么也不做，静默失败即可

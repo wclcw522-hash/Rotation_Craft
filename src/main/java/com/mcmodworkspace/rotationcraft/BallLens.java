@@ -93,6 +93,9 @@ public final class BallLens {
             for (int dx = -HORIZONTAL_RADIUS; dx <= HORIZONTAL_RADIUS; dx++) {
                 for (int dz = -HORIZONTAL_RADIUS; dz <= HORIZONTAL_RADIUS; dz++) {
                     BlockPos pos = center.offset(dx, dy, dz);
+                    if (!level.isLoaded(pos)) {
+                        continue;
+                    }
                     BlockState state = level.getBlockState(pos);
                     if (state.isAir()) {
                         continue;
@@ -155,7 +158,7 @@ public final class BallLens {
      */
     private static void lightFire(ServerLevel level, BlockPos pos, BlockState state) {
         BlockPos above = pos.above();
-        if (!level.getBlockState(above).isAir()) {
+        if (!level.isLoaded(above) || !level.getBlockState(above).isAir()) {
             return;
         }
         // 原版的火焰方块要放在「有支撑」的位置；照抄 BaseFireBlock 的放置规则

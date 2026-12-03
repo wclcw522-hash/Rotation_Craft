@@ -464,6 +464,22 @@ public final class ModItems {
         };
     }
 
+    /**
+     * 「冰球」 —— 实心球，【坚固5】【伤害1】【重量5】【弹性3】【蓄力3】【融化500】。
+     *
+     * <p><b>【滚雪球4】</b>（数值类特性，作者 2026-11-27 指定）：掷出后在自身四周生成
+     * 4 颗随机雪球类球作子球；子球在主球速度垂直的平面上、半径 1 格、角速度 π、
+     * 逆时针匀速绕母球转，尺度为主球的 1/4，无碰撞体积、无伤害；
+     * 母球静止或破碎时子球一起破碎；子球的伤害与全部特殊词条（【融化x】除外）
+     * 叠加到母球上；子球在飞行路径上留下持续 1 秒后淡出的雪花与蓝白粒子。</p>
+     *
+     * <p>音效与破碎粒子复用冰块的；配方 45682 冰块（小键盘 4/5/6/8/2 十字五格），
+     * 一次出 4 个。</p>
+     */
+    public static final DeferredItem<Item> ICE_BALL = ITEMS.registerItem(
+            "ice_ball",
+            props -> new BallItem(props.stacksTo(BALL_STACK_SIZE)));
+
     public static void register(IEventBus modEventBus) {
         ITEMS.register(modEventBus);
     }

@@ -1,0 +1,6 @@
+{
+	"model": {
+		"type": "minecraft:model",
+		"model": "rotation_craft:item/ice_ball"
+	}
+}

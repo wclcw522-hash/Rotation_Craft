@@ -41,6 +41,9 @@ public final class BallThrowHandler {
             return;
         }
         Player player = event.getEntity();
+        if (player.getCooldowns().isOnCooldown(stack)) {
+            return;
+        }
         BallBehavior.BallProfile profile = BallBehavior.profileFor(stack);
 
         if (profile.chargeLevels() > 0) {
@@ -186,7 +189,9 @@ public final class BallThrowHandler {
         // 蓄力：每级 +10% 初速
         float velocity = baseVelocity * BallCharge.velocityMultiplier(chargeLevel);
         // 伤害公式（投掷路径）：初始伤害 × (最终速度 / 无蓄力投掷速度)
-        float damage = profile.damage() * (velocity / baseVelocity);
+        float damage = baseVelocity > 1.0E-6F
+                ? profile.damage() * (velocity / baseVelocity)
+                : profile.damage();
 
         // 投掷音效（照抄原版雪球：两端都播，客户端本地即时反馈）
         level.playSound(null, player.getX(), player.getY(), player.getZ(),

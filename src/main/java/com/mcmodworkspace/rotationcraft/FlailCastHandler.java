@@ -73,8 +73,15 @@ public final class FlailCastHandler {
         //
         //  现在把清理提到最前面：**只要场上没有锤头，就把整包流星锤的标记清干净**，
         //  完全不依赖主手是什么。
-        if (FlailItem.findHead(player.level(), player) == null) {
-            // 只在真有残留标记时才清 + 同步，避免每 tick 无条件广播容器
+        ItemStack held = player.getMainHandItem();
+        if (!FlailItem.isFlail(held) && !FlailItem.hasCastingFlag(player)) {
+            return;
+        }
+
+        // 只查一次场上锤头并复用，彻底消除全服每 tick 重复多次 68×68×68 实体扫描
+        FlailHeadEntity head = FlailItem.findHead(player.level(), player);
+
+        if (head == null) {
             if (FlailItem.hasCastingFlag(player)) {
                 FlailItem.clearCastingOnly(player);
                 player.containerMenu.broadcastChanges();
@@ -82,73 +89,30 @@ public final class FlailCastHandler {
             }
         }
 
-        ItemStack held = player.getMainHandItem();
-
-        // ===== 手里不是流星锤 =====
-        //
-        // ⚠️⚠️ 这里原来直接 `return`，于是有个死角（作者 2026-10-29 报「回收后锤头消失、
-        //   无法再次掷出」，和他早期报的「其他流星锤拿到手里就消失」是同一个根因）：
-        //
-        //   玩家扔出流星锤后**把另一把锤挪到手上 / 或把扔出的那把挪走** ⇒ 主手不再是
-        //   FlailItem ⇒ 这里提前返回 ⇒ `FLAIL_CASTING` 标记**永远不再被同步**。
-        //   于是那把锤永久停在「只有线、没有球」的形态，也就是玩家眼里的「锤头消失了」；
-        //   而且它还留着扔出中标记，右键蓄力被拦，表现为「无法再次掷出」。
-        //
-        //   修法：主手不是锤时，只要场上已经没有锤头，就把**整个背包**里所有流星锤的
-        //   三个状态标记清一遍。`clearCastingFlags` 只是 36 次 getItem + 标记比较，
-        //   而且只在「没有锤头」时走到，开销可以忽略。
         if (!FlailItem.isFlail(held)) {
-            FlailHeadEntity orphan = FlailItem.findHead(player.level(), player);
-            if (orphan == null) {
-                FlailItem.clearCastingOnly(player);
-            }
             return;
         }
 
-        // ===== 「刚回收完，必须松开再按」的标记维护 =====
-        //
-        // 作者 2026-10-19：回收完成后不能立刻又蓄力/扔出，要松开右键重新按。
-        // 锤头飞回时 `FlailHeadEntity.finishReturn` 会置这个标记；
-        // 这里在玩家**松开右键**（不再 isUsingItem）时清掉。
         if (FlailItem.isRecovered(held) && !player.isUsingItem()) {
             FlailItem.markRecovered(held, false);
-            // 回收状态也在松手这一刻解除 —— 它决定「蓄力字样 / 移速惩罚」是否生效
             FlailItem.markRetrieving(held, false);
         }
 
-        // ===== 【忠诚】/【空气动力球】自动回收的收尾兜底（作者 2026-10-31）=====
-        //
-        // 「半成功」是**偶发**的：取决于自动回收那一刻玩家有没有按着右键。
-        //
-        // FLAIL_RETRIEVING 平时由 use() 的回收分支设上，靠「松手」清。
-        // 自动回收走的是 autoRetrieveWanted()：
-        //   · 玩家没按右键 ⇒ 物品上根本没这个状态 ⇒ 正常归位；
-        //   · 玩家按着右键（在蓄力/准备攻击）⇒ 状态被设上，而自动回收没有「松手」动作，
-        //     于是它一直挂着 ⇒ 按右键只会刷新时刻、不蓄力，必须再按一次才归位。
-        //
-        // 兜底：锤头已经不在了、玩家又没有在使用 ⇒ 这个状态没有任何意义，立刻清掉。
-        if (FlailItem.isRetrieving(held) && !player.isUsingItem()
-                && FlailItem.findHead(player.level(), player) == null) {
+        if (FlailItem.isRetrieving(held) && !player.isUsingItem() && head == null) {
             FlailItem.markRetrieving(held, false);
             FlailItem.markRecovered(held, false);
             player.containerMenu.broadcastChanges();
             player.getInventory().setChanged();
         }
 
-        FlailHeadEntity head = FlailItem.findHead(player.level(), player);
         boolean casting = head != null;
         boolean was = FlailItem.isCasting(held);
         if (was != casting) {
             FlailItem.setCasting(held, casting);
-            // 诊断日志（作者 2026-10-29 报「回收后锤头消失」反复出现）：
-            // 形态切换的每一处都留痕，跑一次就能看出是「该清没清」还是「清错了对象」。
-            RotationCraft.LOGGER.info("[flail] 形态切换：casting {} → {}  head={}  slot={}（场上锤头数 {}）",
+            RotationCraft.LOGGER.debug("[flail] 形态切换：casting {} → {}  head={}  slot={}",
                     was, casting,
                     head == null ? "null" : ("#" + head.getId() + " stage=" + head.stage()),
-                    player.getInventory().getSelectedSlot(),
-                    player.level().getEntitiesOfClass(FlailHeadEntity.class,
-                            player.getBoundingBox().inflate(FlailItem.MAX_LINE_LENGTH + 8.0D),
-                            h -> h.getOwner() == player && !h.isRemoved()).size());
+                    player.getInventory().getSelectedSlot());
         }
 
         if (!casting) {
@@ -175,14 +139,13 @@ public final class FlailCastHandler {
             }
         }
         if (origin >= 0 && inventory.getSelectedSlot() != origin) {
-            FlailItem.SLOT_SET_BYPASS = true;
+            FlailItem.setSlotSetBypass(true);
             try {
                 inventory.setSelectedSlot(origin);
             } finally {
-                FlailItem.SLOT_SET_BYPASS = false;
+                FlailItem.setSlotSetBypass(false);
             }
-            // 诊断（作者 2026-10-30：「无法切换物品栏的功能未实现」——先确认这段到底有没有跑）
-            RotationCraft.LOGGER.info("[flail] 锁定物品栏：{} → {}（锤头 stage={}）",
+            RotationCraft.LOGGER.debug("[flail] 锁定物品栏：{} → {}（锤头 stage={}）",
                     inventory.getSelectedSlot(), origin, head.stage());
         }
 

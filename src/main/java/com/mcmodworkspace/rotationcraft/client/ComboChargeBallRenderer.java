@@ -156,8 +156,11 @@ public class ComboChargeBallRenderer implements SpecialModelRenderer<int[]> {
      * （两套系统），所以 {@code drawSideFaces} 里那句 {@code readTexture(texture)}
      * 恒返回 null，侧壁一次都没画出来过。这里把像素留一份给侧壁用。</p>
      */
+    private static final java.util.concurrent.atomic.AtomicInteger TEXTURE_SEQ =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     private static final Map<String, NativeImage> COMPOSED_PIXELS =
-            new java.util.LinkedHashMap<>(16, 0.75F, true) {
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75F, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, NativeImage> eldest) {
                     if (size() > COMPOSED_CAPACITY) {
@@ -166,15 +169,25 @@ public class ComboChargeBallRenderer implements SpecialModelRenderer<int[]> {
                     }
                     return false;
                 }
-            };
+            });
 
     private static final Map<String, Identifier> COMPOSED =
-            new java.util.LinkedHashMap<>(16, 0.75F, true) {
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75F, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, Identifier> eldest) {
-                    return size() > COMPOSED_CAPACITY;
+                    if (size() > COMPOSED_CAPACITY) {
+                        Identifier id = eldest.getValue();
+                        if (id != null && !FAILED.equals(id)) {
+                            Minecraft mc = Minecraft.getInstance();
+                            if (mc != null) {
+                                mc.getTextureManager().release(id);
+                            }
+                        }
+                        return true;
+                    }
+                    return false;
                 }
-            };
+            });
 
     /** 缓存上限 —— 一张 16×16 的 RGBA 只有 1 KB，显存占用可忽略，这里限制的是纹理管理器条目数 */
     private static final int COMPOSED_CAPACITY = 64;
@@ -184,22 +197,27 @@ public class ComboChargeBallRenderer implements SpecialModelRenderer<int[]> {
 
     /**
      * 作废全部合成缓存 —— 资源包重载后必须调用。
-     *
-     * <p>缓存里存的是「按当前资源包的贴图合成出来的结果」，
-     * 资源包一换、底图或象限贴图变了，旧结果就全错了。</p>
      */
     public static void clearCache() {
-        COMPOSED.clear();
-        // ⚠️ 像素副本也要一起清 —— 只清 COMPOSED 的话，重载后侧壁拿到的还是
-        //    上一份资源包合成出来的旧图（贴图不更新的直接原因），
-        //    而且每个旧 NativeImage 都是本地内存，不清就等于漏。
-        //    先 close 再 clear：LinkedHashMap.clear() 不走 removeEldestEntry，不会替我们释放。
-        for (NativeImage img : COMPOSED_PIXELS.values()) {
-            if (img != null && !img.isClosed()) {
-                img.close();
+        Minecraft mc = Minecraft.getInstance();
+        synchronized (COMPOSED) {
+            if (mc != null) {
+                for (Identifier id : COMPOSED.values()) {
+                    if (id != null && !FAILED.equals(id)) {
+                        mc.getTextureManager().release(id);
+                    }
+                }
             }
+            COMPOSED.clear();
         }
-        COMPOSED_PIXELS.clear();
+        synchronized (COMPOSED_PIXELS) {
+            for (NativeImage img : COMPOSED_PIXELS.values()) {
+                if (img != null && !img.isClosed()) {
+                    img.close();
+                }
+            }
+            COMPOSED_PIXELS.clear();
+        }
     }
 
     // ===== 取参数 =====
@@ -672,9 +690,9 @@ public class ComboChargeBallRenderer implements SpecialModelRenderer<int[]> {
             }
         }
 
-        // 每颗球一份贴图；名字带上尺寸与本图指纹，避免撞名
+        // 每颗球一份贴图；使用递增序号避免缓存淘汰或重载后撞名覆盖
         Identifier id = resource("combo_charge/" + Integer.toHexString(canvas.hashCode())
-                + "_" + COMPOSED.size());
+                + "_" + TEXTURE_SEQ.incrementAndGet());
         String label = "rotation_craft combo charge " + Arrays.toString(slots);
         // 先留一份像素给侧壁用（canvas 交给 DynamicTexture 之后不能再碰）
         NativeImage pixels = new NativeImage(NativeImage.Format.RGBA, canvas.getWidth(), canvas.getHeight(), false);

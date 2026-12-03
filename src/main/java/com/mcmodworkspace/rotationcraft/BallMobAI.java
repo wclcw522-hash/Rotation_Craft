@@ -338,13 +338,21 @@ public final class BallMobAI {
         return PHANTOM_PHASE.getOrDefault(phantom.getUUID(), PHANTOM_PHASE_NORMAL);
     }
 
+    public static void clearRuntimeCaches() {
+        PHANTOM_CLIMB_START.clear();
+        PHANTOM_PHASE.clear();
+        PHANTOM_LAST_PICKUP.clear();
+        RECENT_SHOTS.clear();
+        displaySweptOnce = false;
+    }
+
     private static void setPhantomPhase(Phantom phantom, int phase) {
         if (phase == PHANTOM_PHASE_NORMAL) {
             PHANTOM_PHASE.remove(phantom.getUUID());
             PHANTOM_CLIMB_START.remove(phantom.getUUID());
         } else {
             PHANTOM_PHASE.put(phantom.getUUID(), phase);
-            if (phase == PHANTOM_PHASE_CLIMB) {
+            if (phase == PHANTOM_PHASE_CLIMB || phase == PHANTOM_PHASE_RETREAT) {
                 PHANTOM_CLIMB_START.put(phantom.getUUID(), phantom.tickCount);
             }
         }
@@ -602,6 +610,14 @@ public final class BallMobAI {
         if (mob instanceof MagmaCube || mob instanceof ZombifiedPiglin) {
             return false;
         }
+
+        // ⚠️ 作者 2026-11-27 明确：**卫道士与幻魔者不捡球**。
+        //    它们与 Pillager 是兄弟（都 extends AbstractIllager），下面的 instanceof 匹配不到；
+        //    这里显式写出来，一是把意图写进代码，二是防原版将来改继承链时悄悄变成「会捡」。
+        if (mob instanceof net.minecraft.world.entity.monster.illager.Vindicator
+                || mob instanceof net.minecraft.world.entity.monster.illager.Evoker) {
+            return false;
+        }
         return mob instanceof AbstractSkeleton   // 骷髅 / 流浪者 / 沼骸 / 焦骸 / 凋灵骷髅
                 || mob instanceof Zombie          // 僵尸 / 尸壳 / 溺尸 / 僵尸村民
                 || mob instanceof Spider          // 蜘蛛 / 洞穴蜘蛛（洞穴蜘蛛是子类）
@@ -687,6 +703,21 @@ public final class BallMobAI {
         // 名单外的生物（比如没长手的那些）之前也在接球，纯属滑稽
         if (!canUseBalls(mob)) {
             return false;
+        }
+
+        // ===== 【掠夺者】两条「不捡」规则（作者 2026-11-27 指定）=====
+        //
+        //   ① 弩里装的弹药**已经是球**的掠夺者不再捡球 —— 它本来就有得打，
+        //      再捡只会把口袋里堆满同类的球。
+        //   ② 口袋里**已经有一颗**时也不再捡 —— 作者要的是「捡起的球下次上膛」，
+        //      不是囤货；一颗就够替掉下一次的随机弹药。
+        if (mob instanceof Pillager pillager) {
+            if (Boolean.TRUE.equals(pillager.getExistingDataOrNull(ModAttachments.BALL_AMMO_MOB.get()))) {
+                return false;   // ① 弹药已是球
+            }
+            if (!pillager.getData(ModAttachments.PILLAGER_POCKET_BALL.get()).isEmpty()) {
+                return false;   // ② 口袋里已有一颗
+            }
         }
 
         // 【忠诚】的球**不会被任何生物捡走**（作者 2026-10-13 指定）—— 主动接球这条路的拦截。
@@ -782,6 +813,18 @@ public final class BallMobAI {
             // 却在日志里出现，说明有别的路径绕过了本方法（那时再顺着日志去查）。
             RotationCraft.LOGGER.debug("[ball][捡球] {} 没有手，拒绝捡球", mob.getType().toShortString());
             return;
+        }
+
+        // ===== 【掠夺者】两条「不捡」规则（作者 2026-11-27 指定）=====
+        //   ① 弩里装的弹药**已经是球**的掠夺者不再捡球（它本来就有得打）
+        //   ② 口袋里**已经有一颗**时也不再捡（一颗就够替掉下一次的随机弹药）
+        if (mob instanceof Pillager pillager) {
+            if (Boolean.TRUE.equals(pillager.getExistingDataOrNull(ModAttachments.BALL_AMMO_MOB.get()))) {
+                return;   // ① 弹药已是球
+            }
+            if (!pillager.getData(ModAttachments.PILLAGER_POCKET_BALL.get()).isEmpty()) {
+                return;   // ② 口袋里已有一颗
+            }
         }
 
         // ① 先在<b>拾取范围</b>内找球。
@@ -992,6 +1035,17 @@ public final class BallMobAI {
             return blazeAddBall(blaze, stack);
         }
 
+        // ===== 【掠夺者的口袋】（作者 2026-11-27 指定）=====
+        //
+        // 「其它掠夺者捡球后不是拿在手上而是放进背包，然后下一次上膛改为捡起的球」。
+        //
+        // 掠夺者必须一直持弩 —— 捡一颗球就收弩换球、打完再换回来，中间有一段打不了人。
+        // 所以它的球不进主手，进 ModAttachments.PILLAGER_POCKET_BALL；
+        // 射箭时由 onArrowSpawn 优先取口袋那颗。
+        if (mob instanceof Pillager pillager) {
+            return pillagerPocketAdd(pillager, stack);
+        }
+
         // 作者 2026-10-11 指定：手上原本拿着的东西**收起来**，不是丢在地上 ——
         // 等这颗球扔出去之后再原样拿出（见 {@link #restoreStashedMainHand}）。
         // 丢在地上会被别的怪或玩家捡走，那等于把它的弓 / 金剑弄丢了。
@@ -1026,6 +1080,39 @@ public final class BallMobAI {
 
     // ===== 展示图标的「滞留清理」 =====
 
+
+    // ===== 【掠夺者的口袋】（作者 2026-11-27）=====
+
+    /**
+     * 把一颗球放进掠夺者的口袋。
+     *
+     * <p>口袋只装一颗：已经有球就拒绝（返回 false，调用方会因此不把来源收掉）。
+     * 这样「捡到的那颗」不会把之前的挤掉，也符合作者「一颗就够替掉下一次弹药」的意思。</p>
+     */
+    private static boolean pillagerPocketAdd(Pillager pillager, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (!pillager.getData(ModAttachments.PILLAGER_POCKET_BALL.get()).isEmpty()) {
+            return false;   // 口袋里已经有一颗，不抢
+        }
+        pillager.setData(ModAttachments.PILLAGER_POCKET_BALL.get(), stack.copyWithCount(1));
+        return true;
+    }
+
+    /**
+     * 取走口袋里的球（取走即清空，一颗一发）。
+     *
+     * @return 口袋里的球；没有则返回空栈
+     */
+    private static ItemStack pillagerPocketTake(Pillager pillager) {
+        ItemStack held = pillager.getData(ModAttachments.PILLAGER_POCKET_BALL.get());
+        if (held.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        pillager.setData(ModAttachments.PILLAGER_POCKET_BALL.get(), ItemStack.EMPTY);
+        return held.copy();
+    }
     /** 开服后等多少刻再扫（实体加载完再说）——0.4.0.24 就是没等、拿到 null 崩的 */
     public static final int DISPLAY_SWEEP_DELAY_TICKS = 60;
 
@@ -1090,7 +1177,7 @@ public final class BallMobAI {
      * 就是因为图标最长能存在 10 秒才被扫掉。Display 是纯显示实体、又没有任何自毁机制，
      * 所以这里有责任扫得勤一点。开销是 O(图标数)，很轻。</p>
      */
-    private static final int DISPLAY_SWEEP_INTERVAL = 20;
+    private static final int DISPLAY_SWEEP_INTERVAL = 100;
 
     /**
      * <b>清掉滞留的展示图标</b>。
@@ -1319,6 +1406,11 @@ public final class BallMobAI {
         }
         // 展示图标是**独立实体**，不会跟着生物一起消失 —— 这里主动收掉
         MobBallDisplay.clear(mob);
+        if (mob instanceof Phantom) {
+            PHANTOM_CLIMB_START.remove(mob.getUUID());
+            PHANTOM_PHASE.remove(mob.getUUID());
+            PHANTOM_LAST_PICKUP.remove(mob.getUUID());
+        }
 
         // 【烈焰人】球袋里的球掉出来（它不走主手，onMobDeath 里那条「暂存」管不到它）
         if (mob instanceof Blaze blaze) {
@@ -1348,14 +1440,23 @@ public final class BallMobAI {
         //    时机是安全的：`LivingEntity.die()` 里先发 `LivingDeathEvent`、后调
         //    `dropAllDeathLoot`（26.2 源码 L1528 的注释明写 "before trying to kill it"，
         //    而 dropAllDeathLoot 在 L1550），所以在这里清掉就一定赶在掉落之前。
+        boolean modHandled = canUseBalls(mob)
+                || Boolean.TRUE.equals(mob.getExistingDataOrNull(ModAttachments.BALL_AMMO_MOB.get()))
+                || !mob.getData(ModAttachments.STASHED_MAINHAND.get()).isEmpty();
         for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) {
             ItemStack inSlot = mob.getItemBySlot(slot);
-            if (BallAmmo.isBall(inSlot) || BallClusterItem.isCluster(inSlot)) {
-                mob.setItemSlot(slot, ItemStack.EMPTY);
-                if (mob.level() instanceof ServerLevel level) {
-                    level.playSound(null, mob.getX(), mob.getY(), mob.getZ(),
-                            SoundEvents.ITEM_BREAK, SoundSource.NEUTRAL, 0.8F, 1.0F);
-                }
+            if (!(BallAmmo.isBall(inSlot) || BallClusterItem.isCluster(inSlot))) {
+                continue;
+            }
+            boolean isModItem = RotationCraft.MOD_ID.equals(
+                    net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(inSlot.getItem()).getNamespace());
+            if (!isModItem && !modHandled) {
+                continue;
+            }
+            mob.setItemSlot(slot, ItemStack.EMPTY);
+            if (mob.level() instanceof ServerLevel level) {
+                level.playSound(null, mob.getX(), mob.getY(), mob.getZ(),
+                        SoundEvents.ITEM_BREAK, SoundSource.NEUTRAL, 0.8F, 1.0F);
             }
         }
 
@@ -1446,7 +1547,7 @@ public final class BallMobAI {
             markSideBySameTick(joined, event.getLevel());
         }
 
-        if (!(event.getEntity() instanceof AbstractArrow arrow)) {
+        if (event.loadedFromDisk() || !(event.getEntity() instanceof AbstractArrow arrow)) {
             return;
         }
         Level level = event.getLevel();
@@ -1456,12 +1557,25 @@ public final class BallMobAI {
         if (!(arrow.getOwner() instanceof Pillager pillager)) {
             return;
         }
-        if (!Boolean.TRUE.equals(pillager.getExistingDataOrNull(ModAttachments.BALL_AMMO_MOB.get()))) {
+        // ⚠️ 作者 2026-11-27：**口袋里有球的掠夺者也走这条路** ——
+        //    原文「其它掠夺者捡球后……下一次上膛改为捡起的球」，
+        //    「其它」指的就是**没有** BALL_AMMO_MOB 标记的那些。
+        //    所以判据是「有标记 **或** 口袋有球」，不是只看标记。
+        boolean pocketHasBall = !pillager.getData(ModAttachments.PILLAGER_POCKET_BALL.get()).isEmpty();
+        if (!pocketHasBall
+                && !Boolean.TRUE.equals(pillager.getExistingDataOrNull(ModAttachments.BALL_AMMO_MOB.get()))) {
             return;
         }
 
         // 【掠夺者弩弹药】触发概率（当前 100% 必触发；以后调这个常量即可）
-        ItemStack ammo = randomBallFor(pillager, pillager.getRandom());
+        // ===== 优先用口袋里「捡来的那颗」（作者 2026-11-27 指定）=====
+        //
+        // 作者原话：「其它掠夺者捡球后不是拿在手上而是放进背包，然后下一次上膛改为捡起的球」。
+        // 所以口袋里有球就先打它（取走即清空，一颗一发），没有才回到原来的随机抽。
+        ItemStack ammo = pillagerPocketTake(pillager);
+        if (ammo.isEmpty()) {
+            ammo = randomBallFor(pillager, pillager.getRandom());
+        }
         if (ammo.isEmpty()) {
             return;
         }
@@ -1857,7 +1971,7 @@ public final class BallMobAI {
                 // 作者 2026-10-12 指定：**不要蓄力等级**，按 0 级蓄力扔出。
                 // 伤害来源只保留「叠加的幻翼速度」（见下面 factor 那段），
                 // 所以原来那句按 chargeLevels() 取等级的做法去掉了。
-                BallProjectile thrown = throwBall(phantom, hand, target, 0, mobAimDrop(target));
+                BallProjectile thrown = throwBall(phantom, phantom.getMainHandItem(), target, 0, mobAimDrop(target));
                 // ===== 作者 2026-10-11 指定：球要「叠加上幻翼速度」并且「瞄得更准」=====
                 //
                 // ⚠️ 不改 throwBall 的签名 —— 它**已经把球返回回来了**，

@@ -97,6 +97,10 @@ public final class RedstonePulseFx {
 
     private static final List<Active> ACTIVE = new ArrayList<>();
 
+    public static void clearRuntimeCaches() {
+        ACTIVE.clear();
+    }
+
     /** 命中时调用 —— 登记一次脉冲，之后由 {@link #onServerTick} 推进 */
     public static void start(ServerLevel level, Vec3 center) {
         ACTIVE.add(new Active(level, center, level.getGameTime()));

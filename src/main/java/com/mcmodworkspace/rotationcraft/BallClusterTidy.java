@@ -65,13 +65,7 @@ public final class BallClusterTidy {
         //   里面的球和背包里的散球一起进 loose，第二趟统一按档重新堆。
         //   这才是「一键整理」该有的语义：把所有球归位，而不是只扫散球。
         List<ItemStack> loose = new ArrayList<>();
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            // ⚠️ **不动副手槽**（作者 2026-10-18：整理球堆不要对副手生效）。
-            //    副手往往正插着球/球堆在投掷，被整理会直接打断手上的动作。
-            //    Inventory 的 +40 就是副手槽（0-8 快捷栏、9-35 背包、36-39 盔甲、40 副手）。
-            if (i == OFFHAND_SLOT) {
-                continue;
-            }
+        for (int i = 0; i < 36; i++) {
             ItemStack slot = inventory.getItem(i);
             if (slot.isEmpty() || !BallAmmo.isBall(slot)) {
                 continue;   // 空格 / 不是球（壳不是球，见下面单独处理）
@@ -83,13 +77,7 @@ public final class BallClusterTidy {
             inventory.setItem(i, ItemStack.EMPTY);
         }
         // 再把已有的壳摊开：里面的球全部取出来，壳那一格腾空（下方会重新建）
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            // ⚠️ **不动副手槽**（作者 2026-10-18：整理球堆不要对副手生效）。
-            //    副手往往正插着球/球堆在投掷，被整理会直接打断手上的动作。
-            //    Inventory 的 +40 就是副手槽（0-8 快捷栏、9-35 背包、36-39 盔甲、40 副手）。
-            if (i == OFFHAND_SLOT) {
-                continue;
-            }
+        for (int i = 0; i < 36; i++) {
             ItemStack slot = inventory.getItem(i);
             if (slot.isEmpty() || !BallClusterItem.isCluster(slot)) {
                 continue;
@@ -132,24 +120,20 @@ public final class BallClusterTidy {
         }
 
         if (loose.isEmpty()) {
-            // 袋子里整理过也算「干了活」—— 调用方（TidyBallsPayload）只在 moved > 0 时给提示，
-            // 老是返回 0 的话玩家点一下依然毫无反馈，这就是「按钮失效」的观感来源。
-            return pouchTouched ? 1 : 0;
+            if (pouchTouched) {
+                BallPouchHelper.syncPouchToClient(player);
+                return 1;
+            }
+            return 0;
         }
 
-        // ===== 第一趟半：**排序**（作者 2026-10-18：整理除堆叠外还要完成排序）=====
-        //
-        // 排序键 = 「球种 → 档位」。同一颗球总是聚在一起，同球种内部再按档位（也就是耐久）排列。
-        // 排序的意义在下面第二趟体现：塞壳是按 loose 的顺序走的，
-        // 于是背包里新建出来的壳也就按「球种 + 档位」依次落位，而不是看哪颗球先被摊开。
-        //
-        // ⚠️ 用注册名做第一键，而不是物品的注册顺序 —— 那样会随注册表加载次序漂移。
         loose.sort(
                 java.util.Comparator
                         .comparing((ItemStack s) -> net.minecraft.core.registries.BuiltInRegistries.ITEM
                                 .getKey(s.getItem()).toString())
                         .thenComparingInt(s -> BallClusterTier.of(s).isClustered() ? 0 : 1)
-                        .thenComparingInt(s -> -s.getDamageValue()));
+                        .thenComparingInt(s -> BallItem.remainingToughness(
+                                s, BallBehavior.profileFor(s).toughness())));
 
         // ===== 第二趟：逐颗塞进壳 =====
         int moved = 0;
@@ -185,14 +169,8 @@ public final class BallClusterTidy {
      */
     private static boolean putIntoSomeShell(net.minecraft.world.entity.player.Inventory inventory,
                                             ItemStack ball) {
-        // ① 先找已有的同类壳
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            // ⚠️ **不动副手槽**（作者 2026-10-18：整理球堆不要对副手生效）。
-            //    副手往往正插着球/球堆在投掷，被整理会直接打断手上的动作。
-            //    Inventory 的 +40 就是副手槽（0-8 快捷栏、9-35 背包、36-39 盔甲、40 副手）。
-            if (i == OFFHAND_SLOT) {
-                continue;
-            }
+        // ① 先找已有的同类壳，按实际吸收数扣减，防止堆叠散球超 64 溢出被吞
+        for (int i = 0; i < 36 && !ball.isEmpty(); i++) {
             ItemStack slot = inventory.getItem(i);
             if (!BallClusterItem.isCluster(slot)) {
                 continue;
@@ -202,27 +180,32 @@ public final class BallClusterTidy {
             if (probe.isEmpty() || !existing.hasRoom() || !existing.matches(ball)) {
                 continue;
             }
-
-            // ⚠️⚠️ **必须核对 withAdded 到底加进去没有**（作者 2026-10-15 报「整理时莫名消失一部分球」）。
-            //
-            //     `withAdded` 在 `balls.size() >= MAX_BALLS` 或 `!matches(ball)` 时会
-            //     **静默返回 this**（球根本没进壳）。而它内部的判据和上面这两行是**重复的** ——
-            //     重复就意味着两处可能不一致，一旦不一致，球就会在这条缝里被丢掉。
-            //
-            //     所以这里改成：加不进去就 `continue` 找下一个壳，**绝不把它当成功**。
-            //     （`BallClusterContents` 是 record，`withAdded` 失败时返回同一个引用，
-            //       用 `==` 判断可靠。）
             BallClusterContents after = existing.withAdded(ball);
-            if (after == existing) {
+            int added = after.size() - existing.size();
+            if (added <= 0) {
                 continue;
             }
             BallClusterItem.setContents(slot, after);
+            ball.shrink(added);
+        }
+        if (ball.isEmpty()) {
             return true;
         }
 
-        // ② 没有就新建一个壳
-        ItemStack shell = new ItemStack(ModItems.BALL_CLUSTER.get());
-        BallClusterItem.setContents(shell, BallClusterContents.EMPTY.withAdded(ball));
-        return inventory.add(shell);
+        // ② 还有剩余就新建壳（每次最多装 MAX_BALLS 颗）
+        while (!ball.isEmpty()) {
+            BallClusterContents created = BallClusterContents.EMPTY.withAdded(ball);
+            int added = created.size();
+            if (added <= 0) {
+                return false;
+            }
+            ItemStack shell = new ItemStack(ModItems.BALL_CLUSTER.get());
+            BallClusterItem.setContents(shell, created);
+            if (!inventory.add(shell)) {
+                return false;
+            }
+            ball.shrink(added);
+        }
+        return true;
     }
 }

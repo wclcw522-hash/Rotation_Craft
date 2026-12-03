@@ -223,7 +223,11 @@
   "tooltip.rotation_craft.desc.pierce": "Fine wine in a jade cup - you and your armor can fly together",
   "item.rotation_craft.echo_ball": "Echo Ball",
   "ball.rotation_craft.short.echo": "Echo",
+  "ball.rotation_craft.short.ice": "Ice",
+  "item.rotation_craft.ice_ball": "Ice Ball",
   "tooltip.rotation_craft.entry.bees": "[Swarm %1$s] Summons bees on hit",
+  "tooltip.rotation_craft.entry.snowball_rolls": "[Snowball Roll %1$s] Orbiting snowballs on throw",
+  "tooltip.rotation_craft.desc.snowball_rolls": "On throw, spawns %1$s random snowball-type orbs that orbit the main ball; they have no collision or damage and vanish when the main ball settles or breaks; their damage and all special traits (except Melt) stack onto the main ball",
   "tooltip.rotation_craft.desc.bees": "On hit, summons %1$s bees with %2$s health and forces the victim to aggro them instead",
   "tooltip.rotation_craft.entry.nurture": "[Nourish] On a successful recovery, gain %1$s",
   "tooltip.rotation_craft.entry.nurture_inactive": "(Not active yet) [Nourish] On a successful recovery, gain %1$s"

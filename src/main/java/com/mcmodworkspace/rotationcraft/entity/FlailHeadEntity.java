@@ -274,7 +274,9 @@ public class FlailHeadEntity extends BallProjectile {
     }
 
     public Stage stage() {
-        return Stage.values()[this.getEntityData().get(STAGE)];
+        int ordinal = this.getEntityData().get(STAGE);
+        Stage[] values = Stage.values();
+        return (ordinal >= 0 && ordinal < values.length) ? values[ordinal] : Stage.FLYING;
     }
 
     public void setStage(Stage value) {
@@ -470,17 +472,15 @@ public class FlailHeadEntity extends BallProjectile {
                 tickSpin();
             }
             case RETURNING -> {
-                // ===== 回收：**只由绳子驱动**（作者 2026-11-01：「【忠诚】老是一顿一顿的并且飞得特别慢」）=====
-                //
-                //   原来这里是 super.tick() + tickReturning()：
-                //     · super.tick() 里有原版重力 → 每 tick 把锤头往下拉 0.08、move() 下移一点；
-                //     · 紧接着 tickReturning() 的约束又 setPos 把它拉回球面。
-                //   两者每 tick 对着拉一次，表现就是「一顿一顿」。
-                //
-                //   回收的位移本来就完全由 ropeLimit 收紧 + applyRopeConstraint 决定，
-                //   不需要重力参与 —— 关掉它，绳子说了算。
-                //   （不会因此悬空：约束会一路把它拉到主人手边。）
-                this.setNoGravity(true);
+                // 只由绳子驱动位移，但仍须推进 tickCount 与上一刻坐标 (xo/yo/zo)，
+                // 避免客户端插值抖动及 MAX_HEAD_LIFE 超时失效
+                this.xo = this.getX();
+                this.yo = this.getY();
+                this.zo = this.getZ();
+                this.tickCount++;
+                if (!this.isNoGravity()) {
+                    this.setNoGravity(true);
+                }
                 tickReturning();
             }
             case FLYING -> {
@@ -522,7 +522,10 @@ public class FlailHeadEntity extends BallProjectile {
 
     private boolean ownerAlive() {
         Entity owner = this.getOwner();
-        return owner instanceof LivingEntity living && living.isAlive() && !living.isRemoved();
+        return owner instanceof LivingEntity living
+                && living.isAlive()
+                && !living.isRemoved()
+                && living.level() == this.level();
     }
 
     /** SPIN：位置完全由公式算出来，不用物理 */
@@ -1129,6 +1132,9 @@ public class FlailHeadEntity extends BallProjectile {
      * 「非常频繁地卡在地上」。改成减掉法线分量后，它贴着地面滑回来。</p>
      */
     private void tickReturning() {
+        if (this.level().isClientSide()) {
+            return;
+        }
         if (!(this.getOwner() instanceof net.minecraft.world.entity.LivingEntity living)) {
             return;
         }
@@ -1270,40 +1276,14 @@ public class FlailHeadEntity extends BallProjectile {
             return;
         }
         if (owner instanceof Player player) {
-            var inventory = player.getInventory();
-            int slot = this.originSlot;
-
-            // ⚠️⚠️ **物品从来没有离开过手**（作者 2026-10-19 报「回收后多一把流星锤」）。
-            //
-            //   扔出时只把 `FLAIL_CASTING` 置 true 让贴图变成纯线形态，**主手这一格
-            //   始终是那把流星锤**。所以回收时如果照旧 `inventory.add(flail)`，
-            //   就等于凭空再造一把 —— 表现就是「回收后多出一个新的流星锤」。
-            //
-            //   正确顺序：原格还是流星锤 ⇒ 什么都不做；原格空 ⇒ 放回；
-            //   原格被别的占了但手里另有一把流星锤 ⇒ 也不动（手上那把就是它）；
-            //   都没有才找空格 / 掉落。
-            if (slot >= 0 && slot < inventory.getContainerSize()) {
-                ItemStack cur = inventory.getItem(slot);
-                if (FlailItem.isFlail(cur)) {
-                    return;                       // ← 关键：不 add
-                }
-                if (cur.isEmpty()) {
-                    inventory.setItem(slot, flail);
-                    return;
-                }
-            }
-            if (FlailItem.isFlail(player.getMainHandItem())) {
-                return;                           // 手里那把就是它
-            }
-            if (inventory.add(flail)) {
-                return;
-            }
-            player.drop(flail, false);
+            // 流星锤本体自始至终留在玩家物品栏/副手/丢出的掉落物里（从未被从物品栏删掉），
+            // 因此只需确保清理玩家身上的投出标记，绝不凭空往空槽里再塞一把，彻底杜绝复制漏洞。
+            FlailItem.clearCastingOnly(player);
             return;
         }
         // 非玩家掷出者（目前不会有，留作扩展）
-        if (!owner.getSlot(0).set(flail)) {
-            this.spawnAtLocation((ServerLevel) this.level(), flail, 0.1F);
+        if (!owner.getSlot(0).set(flail) && this.level() instanceof ServerLevel serverLevel) {
+            this.spawnAtLocation(serverLevel, flail, 0.1F);
         }
     }
 
@@ -1687,22 +1667,7 @@ public class FlailHeadEntity extends BallProjectile {
         //
         //   这里沿命中面的法线把它推出去「半个碰撞箱 + 一点余量」，再把速度清零：
         //   速度归零之后下 tick 的射线长度就是 0，不会再钉回方块里。
-        if (!this.level().isClientSide() && hitResult instanceof net.minecraft.world.phys.BlockHitResult blockHit) {
-            net.minecraft.core.Direction face = blockHit.getDirection();
-            Vec3 nudge = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ())
-                    .scale(this.getBbHeight() * 0.5D + 0.02D);
-            this.setPos(this.position().add(nudge));
-            this.setDeltaMovement(Vec3.ZERO);
-        }
-
         if (this.stage() == Stage.SPIN) {
-            // ===== 蓄力中：只放行「碰生物」，方块碰撞整段跳过（作者 2026-10-29）=====
-            //
-            //   · 碰撞方块 —— 不结算弹射、不扣耐久、不触发尖啸。
-            //     蓄力时锤头绕人转，位置是公式算出来的，路径上的方块会被当成一次次撞击。
-            //   · 碰撞生物（掷出者除外）—— 照常生效，扫到怪一样能打。
-            //
-            // 之前这里是「SPIN 直接 return」，连打生物也一起关了，不符合作者要求。
             if (hitResult instanceof net.minecraft.world.phys.EntityHitResult entityHit) {
                 net.minecraft.world.entity.Entity target = entityHit.getEntity();
                 if (target != this.getOwner()
@@ -1719,14 +1684,30 @@ public class FlailHeadEntity extends BallProjectile {
             return;
         }
 
+        // 先沿法线推离方块防埋地，但保留当前速度供 super.onHit 的【破坏王】与弹射计算使用
+        if (hitResult instanceof net.minecraft.world.phys.BlockHitResult blockHit) {
+            net.minecraft.core.Direction face = blockHit.getDirection();
+            Vec3 nudge = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ())
+                    .scale(this.getBbHeight() * 0.5D + 0.02D);
+            this.setPos(this.position().add(nudge));
+        }
+
         // ① 撞方块扣 1 点（写物品组件 + 同步实体字段）。
-        //    consumeOneToughness 内部已判「永久坚固 / 不坚固 ⇒ 不扣」，也会在归零时走 shatter。
         if (hitResult instanceof BlockHitResult) {
             this.consumeOneToughness("撞到方块");
         }
 
         // ② 词条（脉冲 / 点金 / 尖刺 / 破坏王 / 弹射 / 碎裂）全在球那边
+        Vec3 velBefore = this.getDeltaMovement();
         super.onHit(hitResult);
+
+        // 若未发生反弹且未进入滚动，再清零速度防止下 tick 反复钉回方块连环扣耐久
+        if (!this.isRemoved()
+                && hitResult instanceof BlockHitResult
+                && !this.isRolling()
+                && this.getDeltaMovement().equals(velBefore)) {
+            this.setDeltaMovement(Vec3.ZERO);
+        }
 
         // ③ 球的 consumeDurability 可能又动了实体字段 —— 以物品账本为准重置回去
         if (!this.isRemoved()) {

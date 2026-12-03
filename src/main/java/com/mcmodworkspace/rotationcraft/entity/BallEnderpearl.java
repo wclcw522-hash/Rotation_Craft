@@ -71,9 +71,12 @@ public class BallEnderpearl extends ThrownEnderpearl {
         double backZ = 0.0D;
         if (transpose
                 && owner instanceof LivingEntity shooter
+                && shooter.isAlive()
+                && !shooter.isRemoved()
                 && entity instanceof LivingEntity target
                 && target != shooter
-                && target.isAlive()) {
+                && target.isAlive()
+                && shooter.level() == target.level()) {
             backX = shooter.getX();
             backY = shooter.getY();
             backZ = shooter.getZ();
@@ -83,8 +86,15 @@ public class BallEnderpearl extends ThrownEnderpearl {
         // 再走父类：原来的 0 伤害 + 后续传送链路
         super.onHitEntity(hitResult);
 
-        // ③ 把目标送回射手原来的位置 —— 换位完成
-        if (swapTarget != null && this.level() instanceof ServerLevel) {
+        // ③ 仅在射手存活、未跨维度且确实完成传送（位置发生变化）时再把目标送回射手原位
+        if (swapTarget != null && this.level() instanceof ServerLevel
+                && owner instanceof LivingEntity shooter
+                && shooter.isAlive()
+                && !shooter.isRemoved()
+                && swapTarget.isAlive()
+                && !swapTarget.isRemoved()
+                && shooter.level() == swapTarget.level()
+                && shooter.position().distanceToSqr(backX, backY, backZ) > 1.0E-4D) {
             swapTarget.teleportTo(backX, backY, backZ);
         }
     }

@@ -343,7 +343,7 @@ public class BallClusterItem extends Item {
             return true;
         }
         var inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
+        for (int i = 0; i < 36 && !ball.isEmpty(); i++) {
             ItemStack slot = inventory.getItem(i);
             if (!isCluster(slot)) {
                 continue;
@@ -352,17 +352,15 @@ public class BallClusterItem extends Item {
             if (!existing.hasRoom() || !existing.matches(ball)) {
                 continue;
             }
-            // withAdded 在满 / 不匹配时会静默返回 this —— 必须核对结果再清源栈，
-            // 否则就是凭空销毁玩家的球（2026-10-15 踩过一次）。
             BallClusterContents after = existing.withAdded(ball);
-            if (after == existing) {
+            int added = after.size() - existing.size();
+            if (added <= 0) {
                 continue;
             }
             setContents(slot, after);
-            ball.setCount(0);
-            return true;
+            ball.shrink(added);
         }
-        return false;
+        return ball.isEmpty();
     }
 
     // ===== tooltip =====
@@ -453,9 +451,11 @@ public class BallClusterItem extends Item {
      * 只有客户端有这个类，所以用 try/catch 兜住 —— 取不到就当没按。</p>
      */
     private static boolean isShiftDown() {
+        if (net.neoforged.fml.loading.FMLEnvironment.getDist() != net.neoforged.api.distmarker.Dist.CLIENT) {
+            return false;
+        }
         try {
-            net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
-            return minecraft != null && minecraft.hasShiftDown();
+            return com.mcmodworkspace.rotationcraft.client.ClientInputHelper.isShiftDown();
         } catch (Throwable ignored) {
             return false;
         }
@@ -482,12 +482,11 @@ public class BallClusterItem extends Item {
      * 与 {@code BallItem#isClientCreative} 同一套做法，专用服务端上不会因此崩。</p>
      */
     private static boolean isAltDown() {
+        if (net.neoforged.fml.loading.FMLEnvironment.getDist() != net.neoforged.api.distmarker.Dist.CLIENT) {
+            return false;
+        }
         try {
-            com.mojang.blaze3d.platform.Window window = net.minecraft.client.Minecraft.getInstance().getWindow();
-            // ⚠️ InputConstants.isKeyDown 的第一个参数**直接就是 Window 对象**，不是句柄 ——
-            //    别画蛇添足再调一层（Window 上没有 getWindow()/getWindowHandle()，扒过 javap）。
-            return com.mojang.blaze3d.platform.InputConstants.isKeyDown(window, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_ALT)
-                    || com.mojang.blaze3d.platform.InputConstants.isKeyDown(window, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_ALT);
+            return com.mcmodworkspace.rotationcraft.client.ClientInputHelper.isAltDown();
         } catch (Throwable ignored) {
             return false;
         }

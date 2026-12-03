@@ -261,6 +261,7 @@ public final class ModAttachments {
             "dog_held_ball",
             () -> AttachmentType.builder(() -> ItemStack.EMPTY)
                     .serialize(ItemStack.OPTIONAL_CODEC.fieldOf("dog_held_ball"))
+                    .sync(ItemStack.OPTIONAL_STREAM_CODEC)
                     .build());
 
     /** <b>狗的捡球 CD 结束刻</b>（游戏刻）。没到这一刻就不能再捡。 */
@@ -275,6 +276,23 @@ public final class ModAttachments {
             "dog_intercept_ready_at",
             () -> AttachmentType.builder(() -> 0L)
                     .serialize(Codec.LONG.fieldOf("dog_intercept_ready_at"))
+                    .build());
+
+    /**
+     * <b>掠夺者口袋里那颗「捡来的球」</b>（作者 2026-11-27 指定）。
+     *
+     * <p>作者原话：「其它掠夺者捡球后不是拿在手上而是放进背包，然后下一次上膛改为捡起的球」。</p>
+     *
+     * <p>用它而不是主手的理由：掠夺者的主手要拿弩，捡一颗球就得把弩收起来再放回去，
+     * 这中间它会有一段打不了人。放进「口袋」既不影响持弩，又能让下一次射箭优先打这颗。</p>
+     *
+     * <p>⚠️ 用 {@link ItemStack#OPTIONAL_CODEC} —— 和 {@code DOG_HELD_BALL} 同一个原因：
+     * 普通 {@code CODEC} 拒绝空栈，而「口袋里没球」必须能序列化成空。</p>
+     */
+    public static final Supplier<AttachmentType<ItemStack>> PILLAGER_POCKET_BALL = ATTACHMENTS.register(
+            "pillager_pocket_ball",
+            () -> AttachmentType.builder(() -> ItemStack.EMPTY)
+                    .serialize(ItemStack.OPTIONAL_CODEC.fieldOf("pillager_pocket_ball"))
                     .build());
 
     public static void register(IEventBus modEventBus) {

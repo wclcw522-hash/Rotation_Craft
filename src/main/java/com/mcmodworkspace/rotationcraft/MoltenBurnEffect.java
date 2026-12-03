@@ -136,25 +136,20 @@ public class MoltenBurnEffect extends MobEffect {
         //    倍率是 (1 + 件数)，穿一件就是 ×2。
         int duration = baseTicks * (1 + metal);
 
-        // ===== 等级：现有等级 + ⌊护甲值 / 10⌋，封顶 5 级 =====
+        // ===== 等级：由 MoltenBurnApplication.onEffectAdded 统一按护甲值累加 =====
         //
-        // 作者 2026-10-09 明确「**等级提升** ⌊护甲值/10⌋ 的数量」——
-        // 是在**已有等级上累加**，不是每次覆盖成同一个值。
-        // 原来每次都写 clamp(getArmorValue()+metal)/15，于是一身铁甲永远是同一个等级
-        // （反馈「打上去等级还是固定的 2 级」就是这个）。
-        //
-        // 护甲值只看**护甲栏**（getArmorValue 的语义），加成的金属装备件数已经
-        // 单独体现在时长上，不再重复进等级公式 —— 否则铁甲本身会被算两遍。
-        int armorTiers = Math.max(0, (int) (target.getArmorValue() / ARMOR_PER_LEVEL));
-
+        // ⚠️ 原来这里自己算了一遍 current + armorTiers，随后 target.addEffect(...) 触发
+        //    MobEffectEvent.Added 时 MoltenBurnApplication 又叠加了一遍 armorTiers，
+        //    导致实际每次命中提升两倍护甲档位（铁甲直接 III 级、下界合金直接 V 级）。
+        //    这里只传已有基础等级（无则 0），让事件汇合点统一加上 ⌊护甲值 / 10⌋（封顶 V 级），
+        //    使球命中、热辐射、史莱姆近战与 /effect give 口径完全一致。
         MobEffectInstance existing = target.getEffect(ModEffects.MOLTEN_BURN);
-        int current = (existing == null) ? 0 : existing.getAmplifier();
-        int amplifier = Mth.clamp(current + armorTiers, 0, MAX_AMPLIFIER);
+        int baseAmplifier = (existing == null) ? 0 : existing.getAmplifier();
 
         // 时长只增不减 —— 重复命中不该把已经在烧的时长缩短
         int newDuration = (existing == null) ? duration : Math.max(duration, existing.getDuration());
 
-        target.addEffect(new MobEffectInstance(ModEffects.MOLTEN_BURN, newDuration, amplifier), source);
+        target.addEffect(new MobEffectInstance(ModEffects.MOLTEN_BURN, newDuration, baseAmplifier), source);
         return true;
     }
 

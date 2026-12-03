@@ -214,6 +214,11 @@ public final class MobBallDisplay {
         }
     }
 
+    public static void clearRuntimeCaches() {
+        IDS.clear();
+        MULTI_IDS.clear();
+    }
+
     /** 收掉这只生物的展示图标 */
     public static void clear(Mob mob) {
         clearMulti(mob);

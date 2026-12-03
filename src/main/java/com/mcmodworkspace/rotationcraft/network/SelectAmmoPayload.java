@@ -41,7 +41,7 @@ public record SelectAmmoPayload(List<ItemStack> ammo) implements CustomPacketPay
      */
     public static final StreamCodec<RegistryFriendlyByteBuf, SelectAmmoPayload> STREAM_CODEC =
             StreamCodec.composite(
-                    ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()), SelectAmmoPayload::ammo,
+                    ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list(1)), SelectAmmoPayload::ammo,
                     SelectAmmoPayload::new);
 
     /** 单元素 = 选中那种球；空列表 = 取消选择 */
@@ -55,49 +55,40 @@ public record SelectAmmoPayload(List<ItemStack> ammo) implements CustomPacketPay
     }
 
     public static void handle(SelectAmmoPayload payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) {
+        if (!(context.player() instanceof ServerPlayer player)
+                || !player.isAlive()
+                || player.isSpectator()) {
             return;
         }
         if (payload.ammo().isEmpty()) {
-            // ===== 「取消」（作者 2026-10-10 指定）=====
-            //
-            // 轮盘正上方那一格现在叫「取消」。选中它要做两件事：
-            //   ① 把副手那颗弹药收回收纳袋 —— 取消之后它就不该继续挂在副手上
-            //      （收不下退背包、再不行掉地上，总之不能凭空消失）
-            //   ② 清空选中的弹药种类 —— 自动装填只看这个状态，清空即停止填充
             BallAmmoSelection.clear(player);
             reclaimOffhandAmmo(player);
             return;
         }
         ItemStack ball = payload.ammo().get(0);
-        // ===== ★ 球堆（壳）也要接受（作者 2026-10-15：「没法正确的被放置到副手」）=====
-        //
-        // ⚠️⚠️ 壳**不在** `#rotation_craft:balls` 标签里，`BallAmmo.isBall(壳)` 返回 false ——
-        //     原先这里直接 `return`，于是**「在轮盘里选中球堆」这件事压根没生效**：
-        //     轮盘看着选中了，服务端的 `SELECTED_AMMO` 却还是空的，
-        //     自动装填自然不知道要往副手送什么 ⇒ 表现就是「放不到副手」。
-        //
-        //     摊开成壳里那颗球来判「是不是球」，判过了照旧把**原始样本**交给 select ——
-        //     `BallAmmoSelection.kindOf` 那边已经会认壳并摊开（数量和合并也都按壳内颗数算了）。
         ItemStack kind = com.mcmodworkspace.rotationcraft.BallClusterItem.isCluster(ball)
                 ? com.mcmodworkspace.rotationcraft.BallClusterItem.asBall(ball)
                 : ball;
         if (!com.mcmodworkspace.rotationcraft.BallAmmo.isBall(kind)) {
             return;
         }
-        BallAmmoSelection.select(player, ball);
+        // 优先从服务端持有的样本里匹配，防止恶意客户端伪造组件写入玩家附件存档
+        ItemStack serverSample = kind.copyWithCount(1);
+        for (var entry : com.mcmodworkspace.rotationcraft.BallAmmoSelection.inventory(player)) {
+            if (com.mcmodworkspace.rotationcraft.BallPouchItem.sameKind(entry.sample(), kind)) {
+                serverSample = entry.sample().copyWithCount(1);
+                break;
+            }
+        }
+        BallAmmoSelection.select(player, serverSample);
     }
 
-    /**
-     * 把副手那颗球收好 —— 优先回收纳袋的中转槽，退而求其次进背包，实在不行掉地上。
-     *
-     * <p>与 {@code BallAmmoAutoLoader} 换弹时的收尾同一套逻辑，
-     * 复用 {@link com.mcmodworkspace.rotationcraft.BallPouchHelper#deliverReturned}。</p>
-     */
     private static void reclaimOffhandAmmo(ServerPlayer player) {
         ItemStack offhand = player.getOffhandItem();
-        if (offhand.isEmpty() || !com.mcmodworkspace.rotationcraft.BallAmmo.isBall(offhand)) {
-            return;   // 副手没球、拿的不是球（火把之类）—— 一律不碰
+        if (offhand.isEmpty()
+                || (!com.mcmodworkspace.rotationcraft.BallAmmo.isBall(offhand)
+                        && !com.mcmodworkspace.rotationcraft.BallClusterItem.isCluster(offhand))) {
+            return;   // 副手没球也没球堆 —— 一律不碰
         }
         ItemStack old = offhand.copy();
         player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);

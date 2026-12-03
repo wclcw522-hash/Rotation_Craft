@@ -219,7 +219,11 @@ public final class BallProspecting {
     public static int countNeighborOres(ServerLevel level, BlockPos pos) {
         int count = 0;
         for (Direction dir : Direction.values()) {
-            if (isMetalOre(level, level.getBlockState(pos.relative(dir)))) {
+            BlockPos neighbor = pos.relative(dir);
+            if (!level.isLoaded(neighbor)) {
+                continue;
+            }
+            if (isMetalOre(level, level.getBlockState(neighbor))) {
                 count++;
             }
         }
@@ -259,6 +263,9 @@ public final class BallProspecting {
                 int dzMax = (int) Math.sqrt(rSqr - dx * dx - dy * dy);
                 for (int dz = -dzMax; dz <= dzMax; dz++) {
                     cursor.set(base.getX() + dx, base.getY() + dy, base.getZ() + dz);
+                    if (!level.isLoaded(cursor)) {
+                        continue;
+                    }
                     BlockState state = level.getBlockState(cursor);
                     // 用 isHeatAbsorbing：金属储存块也要进热表（冒粒子 + 烫脚），只是永不破坏
                     if (state.isAir() || !isHeatAbsorbing(level, state)) {
@@ -544,13 +551,17 @@ public final class BallProspecting {
             return ItemStack.EMPTY;
         }
         String base = path.substring(0, path.length() - "_ore".length());
-        for (String suffix : new String[] { "_ingot", "_block" }) {
-            Block block = BuiltInRegistries.BLOCK
-                    .getOptional(Identifier.fromNamespaceAndPath(id.getNamespace(), base + suffix))
-                    .orElse(null);
-            if (block != null && block != state.getBlock()) {
-                return new ItemStack(block.asItem());
-            }
+        net.minecraft.world.item.Item ingot = BuiltInRegistries.ITEM
+                .getOptional(Identifier.fromNamespaceAndPath(id.getNamespace(), base + "_ingot"))
+                .orElse(null);
+        if (ingot != null && ingot != Items.AIR && ingot != state.getBlock().asItem()) {
+            return new ItemStack(ingot);
+        }
+        Block block = BuiltInRegistries.BLOCK
+                .getOptional(Identifier.fromNamespaceAndPath(id.getNamespace(), base + "_block"))
+                .orElse(null);
+        if (block != null && block != state.getBlock()) {
+            return new ItemStack(block.asItem());
         }
         return ItemStack.EMPTY;
     }
@@ -609,7 +620,9 @@ public final class BallProspecting {
         //    现象就是作者报的「拿手里的球互相干扰、还造成伤害」。
         //
         //    球是**弹药**，不是「贴着自己的金属盔甲」，本来就不该进这个判据。
-        if (BallAmmo.isBall(stack)) {
+        if (BallAmmo.isBall(stack)
+                || stack.is(Items.LEAD)
+                || stack.has(net.minecraft.core.component.DataComponents.FOOD)) {
             return false;
         }
         return !stack.isEmpty() && containsAny(itemPath(stack), METAL_EQUIPMENT_KEYWORDS);
@@ -707,7 +720,7 @@ public final class BallProspecting {
         double pullSqr = (double) PULL_RADIUS * PULL_RADIUS;
 
         for (BlockPos ore : ores) {
-            if (ore.distToCenterSqr(center) > pullSqr) {
+            if (ore.distToCenterSqr(center) > pullSqr || !level.isLoaded(ore)) {
                 continue;
             }
             if (!isFerromagnetic(level.getBlockState(ore))) {

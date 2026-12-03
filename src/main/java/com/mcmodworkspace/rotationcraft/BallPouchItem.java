@@ -162,7 +162,7 @@ public class BallPouchItem extends Item {
                 }
                 moved = true;
             }
-            return moved;
+            return moved && BallClusterItem.contents(ball).isEmpty();
         }
 
         if (!BallAmmo.isBall(ball)) {
@@ -243,81 +243,114 @@ public class BallPouchItem extends Item {
                 continue;   // 空的、或者本来就是壳 → 不用管
             }
 
-            // 这是个旧的散球 → 挪出来，套成壳，再找位置合并
+            // 这是个旧的散球 → 挪出来，套成壳，再找位置合并（按实际装入量扣减，绝不吞超64溢出球）
             ItemStack ball = slot.copy();
             segment.set(i, ItemStack.EMPTY);
 
-            boolean merged = false;
-            for (int k = 0; k < segment.size(); k++) {
+            for (int k = 0; k < segment.size() && !ball.isEmpty(); k++) {
                 ItemStack other = segment.get(k);
                 if (!BallClusterItem.isCluster(other)) {
                     continue;
                 }
                 BallClusterContents existing = BallClusterItem.contents(other);
-                ItemStack probe3 = BallClusterItem.asBall(ball);
-                if (probe3.isEmpty() || !existing.hasRoom() || !existing.matches(probe3)) {
+                if (!existing.hasRoom() || !existing.matches(ball)) {
                     continue;
                 }
-                // ⚠️⚠️ 核对真的加进去了（作者 2026-10-15 报「整理时莫名消失一部分球」）。
-                //      `withAdded` 在满 64 / 不匹配时会**静默返回 this** —— 而这里原来无条件
-                //      置 `merged = true`，那样外层就会把这一格的改动当成成功，球实际没进壳。
-                BallClusterContents after = existing.withAdded(probe3);
-                if (after == existing) {
-                    continue;   // 没加进去 → 换下一个壳试
+                BallClusterContents after = existing.withAdded(ball);
+                int added = after.size() - existing.size();
+                if (added <= 0) {
+                    continue;
                 }
                 BallClusterItem.setContents(other, after);
-                merged = true;
-                break;
+                ball.shrink(added);
+                changed = true;
             }
-            if (!merged) {
-                // 没得并 → 在这一格放一个新壳（壳里就这一颗）
+            if (!ball.isEmpty()) {
+                // 没全并完 → 把剩下的放在这一格里（先塞满一壳，正常单格叠放不超过 64）
                 ItemStack shell = new ItemStack(ModItems.BALL_CLUSTER.get());
-                BallClusterItem.setContents(shell, BallClusterContents.EMPTY.withAdded(ball));
-                segment.set(i, shell);
+                BallClusterContents created = BallClusterContents.EMPTY.withAdded(ball);
+                if (!created.isEmpty()) {
+                    BallClusterItem.setContents(shell, created);
+                    segment.set(i, shell);
+                } else {
+                    segment.set(i, ball);
+                }
+                changed = true;
             }
-            changed = true;
         }
         return changed;
     }
 
     /**
-     * 把一颗球并进这一段 —— <b>并进已有的同档壳，没有再新建一个壳占空格</b>。
-     *
-     * <p>这就是 {@code fillInto} 的「球堆版」：那边按组件全等判合并（散球必失败），
-     * 这边按「同球种 + 同档位」判合并（球堆能成功）。</p>
+     * 把一颗球（或球堆）并进这一段 —— <b>并进已有的同档壳，没有再新建一个壳占空格</b>。
      */
     private static boolean fillClustered(List<ItemStack> segment, ItemStack ball) {
         boolean changed = false;
 
-        // ① 先并进已有的同档壳
+        if (BallClusterItem.isCluster(ball)) {
+            // ① 传入的是球堆：逐颗/按余量迁入段内已有的同类壳
+            for (int i = 0; i < segment.size() && !BallClusterItem.contents(ball).isEmpty(); i++) {
+                ItemStack slot = segment.get(i);
+                if (!BallClusterItem.isCluster(slot)) {
+                    continue;
+                }
+                BallClusterContents existing = BallClusterItem.contents(slot);
+                ItemStack probe = BallClusterItem.asBall(ball);
+                if (probe.isEmpty() || !existing.hasRoom() || !existing.matches(probe)) {
+                    continue;
+                }
+                boolean slotChanged = false;
+                while (existing.hasRoom() && !BallClusterItem.contents(ball).isEmpty()) {
+                    ItemStack one = BallClusterItem.takeOne(ball);
+                    if (one.isEmpty()) {
+                        break;
+                    }
+                    BallClusterContents after = existing.withAdded(one);
+                    if (after == existing) {
+                        BallClusterItem.setContents(ball, BallClusterItem.contents(ball).withAdded(one));
+                        break;
+                    }
+                    existing = after;
+                    slotChanged = true;
+                }
+                if (slotChanged) {
+                    BallClusterItem.setContents(slot, existing);
+                    changed = true;
+                }
+            }
+            // ② 球堆仍有剩 → 整个壳放进第一个空格
+            if (!BallClusterItem.contents(ball).isEmpty()) {
+                for (int i = 0; i < segment.size(); i++) {
+                    if (segment.get(i).isEmpty()) {
+                        segment.set(i, ball.copy());
+                        ball.setCount(0);
+                        changed = true;
+                        break;
+                    }
+                }
+            } else {
+                ball.setCount(0);
+            }
+            return changed;
+        }
+
+        // ① 散球先并进已有的同档壳，按实际吸收数扣减
         for (int i = 0; i < segment.size() && !ball.isEmpty(); i++) {
             ItemStack slot = segment.get(i);
             if (!BallClusterItem.isCluster(slot)) {
                 continue;
             }
             BallClusterContents existing = BallClusterItem.contents(slot);
-            // ⚠️ 要比对的是**壳里那颗球**，不是壳本身 —— 传进来的 ball 可能已经是壳了
-            //    （回收流程现在会先套壳），拿壳去 matches 会因 items 不同而永远失配，
-            //    结果是「一个壳装一颗」，等于没收纳。
-            ItemStack probe = BallClusterItem.asBall(ball);
-            if (probe.isEmpty() || !existing.hasRoom() || !existing.matches(probe)) {
+            if (!existing.hasRoom() || !existing.matches(ball)) {
                 continue;
             }
-            // ⚠️⚠️ **这就是那个丢球点**（作者 2026-10-15 报「整理时莫名消失一部分球」）。
-            //
-            //      原来是：
-            //          BallClusterItem.setContents(slot, existing.withAdded(probe));
-            //          ball.setCount(0);          ← 无条件清零
-            //
-            //      `withAdded` 在满 64 / 不匹配时会**静默返回 this**（球没进壳），
-            //      而这里不管加没加都把源棧清零 ⇒ **球凭空消失**。
-            //      现在先核对，加不进去就换下一个壳，**绝不清源栈**。
-            BallClusterContents after = existing.withAdded(probe);
-            if (after == existing) {
+            BallClusterContents after = existing.withAdded(ball);
+            int added = after.size() - existing.size();
+            if (added <= 0) {
                 continue;
             }
             BallClusterItem.setContents(slot, after);
-            ball.setCount(0);
+            ball.shrink(added);
             changed = true;
         }
 
@@ -326,15 +359,15 @@ public class BallPouchItem extends Item {
             if (!segment.get(i).isEmpty()) {
                 continue;
             }
-            ItemStack probe2 = BallClusterItem.asBall(ball);
-            if (probe2.isEmpty()) {
-                ball.setCount(0);
-                continue;
+            BallClusterContents created = BallClusterContents.EMPTY.withAdded(ball);
+            int added = created.size();
+            if (added <= 0) {
+                break;
             }
             ItemStack shell = new ItemStack(ModItems.BALL_CLUSTER.get());
-            BallClusterItem.setContents(shell, BallClusterContents.EMPTY.withAdded(probe2));
+            BallClusterItem.setContents(shell, created);
             segment.set(i, shell);
-            ball.setCount(0);
+            ball.shrink(added);
             changed = true;
         }
         return changed;
@@ -470,8 +503,12 @@ public class BallPouchItem extends Item {
                 segment.set(i, ItemStack.EMPTY);
                 continue;
             }
-            segment.set(i, ItemStack.EMPTY);
-            return slot;
+            ItemStack one = slot.copyWithCount(1);
+            slot.shrink(1);
+            if (slot.isEmpty()) {
+                segment.set(i, ItemStack.EMPTY);
+            }
+            return one;
         }
         return ItemStack.EMPTY;
     }
@@ -558,24 +595,16 @@ public class BallPouchItem extends Item {
         if (BallClusterItem.isCluster(slot)) {
             ItemStack one = BallClusterItem.takeOne(slot);      // 就地扣一颗（最低耐久那颗）
             if (BallClusterItem.contents(slot).isEmpty()) {
-                segment.remove(index);                          // 掏空了 —— 那一格清掉
+                segment.set(index, ItemStack.EMPTY);            // 掏空了 —— 置空而不移除，避免后续槽位左移串位
             } else {
                 segment.set(index, slot);                       // 还有剩 —— 壳留在原格
             }
             return one;
         }
-        // ⚠️⚠️ **散球也只能拿一颗**（作者 2026-11-13 实测：装着 20 颗的那格被整格拿走了）。
-        //
-        //    原来这里是 `segment.remove(index); return slot;` —— 而 `slot` 若是一叠
-        //    （`count = 20`），那就等于**一次交出 20 颗**：袋子瞬间清空，副手拿到一叠，
-        //    弩装填只消耗其中 1 颗，剩下的又被还袋逻辑收回去 —— 现象就是
-        //    「装填能成功，但袋里球数一颗不少」，也就是刷球。
-        //
-        //    和上面球堆分支同一个道理：**取一颗，剩下的留在原格**。
         ItemStack one = slot.copyWithCount(1);
         slot.shrink(1);
         if (slot.isEmpty()) {
-            segment.remove(index);
+            segment.set(index, ItemStack.EMPTY);
         } else {
             segment.set(index, slot);
         }
@@ -642,7 +671,7 @@ public class BallPouchItem extends Item {
         int lowest = Integer.MAX_VALUE;
         for (ItemStack slot : segment) {
             if (!slot.isEmpty() && sameKind(slot, wanted)) {
-                lowest = Math.min(lowest, remainingToughness(slot));
+                lowest = Math.min(lowest, remainingToughness(BallClusterItem.asBall(slot)));
             }
         }
         return lowest;
@@ -712,8 +741,12 @@ public class BallPouchItem extends Item {
                 }
                 return one;
             }
-            segment.set(i, ItemStack.EMPTY);
-            return slot;
+            ItemStack one = slot.copyWithCount(1);
+            slot.shrink(1);
+            if (slot.isEmpty()) {
+                segment.set(i, ItemStack.EMPTY);
+            }
+            return one;
         }
         return ItemStack.EMPTY;
     }

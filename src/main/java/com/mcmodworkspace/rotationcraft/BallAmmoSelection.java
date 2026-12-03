@@ -156,11 +156,34 @@ public final class BallAmmoSelection {
     /** 某种弹药在身上的总数（按种类比，忽略耐久） */
     public static int countOf(Player player, ItemStack kind) {
         ItemStack key = kindOf(kind);
-        for (AmmoKind entry : inventory(player)) {
-            if (ItemStack.isSameItemSameComponents(entry.sample(), key)) {
-                return entry.count();
+        if (key.isEmpty()) {
+            return 0;
+        }
+        int total = 0;
+        for (ItemStack pouch : BallPouchHelper.allPouchStacks(player)) {
+            BallPouchContents contents = BallPouchItem.contents(pouch);
+            total += countSegment(contents.ammo(), key);
+            total += countSegment(contents.transit(), key);
+        }
+        return total;
+    }
+
+    private static int countSegment(List<ItemStack> segment, ItemStack key) {
+        int sum = 0;
+        for (ItemStack ball : segment) {
+            if (ball.isEmpty()) {
+                continue;
+            }
+            int amount = BallClusterItem.isCluster(ball)
+                    ? BallClusterItem.contents(ball).size()
+                    : ball.getCount();
+            if (amount <= 0) {
+                continue;
+            }
+            if (ItemStack.isSameItemSameComponents(kindOf(ball), key)) {
+                sum += amount;
             }
         }
-        return 0;
+        return sum;
     }
 }

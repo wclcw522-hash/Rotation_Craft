@@ -69,7 +69,7 @@ public class BallCuttingRecipe extends StonecutterRecipe {
      * —— 比在 mixin 里绕 {@code SlotDisplay} 的包名可靠得多。</p>
      */
     public boolean rotationcraft$isHalfRecipe() {
-        return this.result().item() == ModItems.BALL_HALF.get();
+        return this.result().item().value() == ModItems.BALL_HALF.get();
     }
 
     public static final MapCodec<BallCuttingRecipe> MAP_CODEC = simpleMapCodec(BallCuttingRecipe::new);
@@ -211,7 +211,7 @@ public class BallCuttingRecipe extends StonecutterRecipe {
         // 组合球**不能对半切**（作者 2026-10-16：「4 合一不能对半切（没做这种二合一半球）」）——
         // 组合球只能走四分之一那条配方，一次拆成四片。
         if (probe.is(ModItems.COMBO_BALL.get())
-                && this.result().item() == ModItems.BALL_HALF.get()) {
+                && this.result().item().value() == ModItems.BALL_HALF.get()) {
             return false;
         }
         // 【切割门槛】耐久必须 ≥ 80%（作者 2026-10-13 指定）——

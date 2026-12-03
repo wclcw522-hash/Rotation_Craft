@@ -145,6 +145,12 @@
                                                                                                      "type":  "minecraft:model",
                                                                                                      "model":  "rotation_craft:item/combo_piece_18_1"
                                                                                                  }
+                                                                                   },{
+                                                                                       "when":  19,
+                                                                                       "model":  {
+                                                                                                     "type":  "minecraft:model",
+                                                                                                     "model":  "rotation_craft:item/combo_piece_19_1"
+                                                                                                 }
                                                                                    }
                                                                                ],
                                                                      "fallback":  {
@@ -288,6 +294,12 @@
                                                                                        "model":  {
                                                                                                      "type":  "minecraft:model",
                                                                                                      "model":  "rotation_craft:item/combo_piece_18_2"
+                                                                                                 }
+                                                                                   },{
+                                                                                       "when":  19,
+                                                                                       "model":  {
+                                                                                                     "type":  "minecraft:model",
+                                                                                                     "model":  "rotation_craft:item/combo_piece_19_2"
                                                                                                  }
                                                                                    }
                                                                                ],
@@ -433,6 +445,12 @@
                                                                                                      "type":  "minecraft:model",
                                                                                                      "model":  "rotation_craft:item/combo_piece_18_3"
                                                                                                  }
+                                                                                   },{
+                                                                                       "when":  19,
+                                                                                       "model":  {
+                                                                                                     "type":  "minecraft:model",
+                                                                                                     "model":  "rotation_craft:item/combo_piece_19_3"
+                                                                                                 }
                                                                                    }
                                                                                ],
                                                                      "fallback":  {
@@ -576,6 +594,12 @@
                                                                                        "model":  {
                                                                                                      "type":  "minecraft:model",
                                                                                                      "model":  "rotation_craft:item/combo_piece_18_4"
+                                                                                                 }
+                                                                                   },{
+                                                                                       "when":  19,
+                                                                                       "model":  {
+                                                                                                     "type":  "minecraft:model",
+                                                                                                     "model":  "rotation_craft:item/combo_piece_19_4"
                                                                                                  }
                                                                                    }
                                                                                ],

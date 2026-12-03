@@ -1,5 +1,6 @@
 package com.mcmodworkspace.rotationcraft;
 
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
@@ -136,7 +137,8 @@ public final class BallAmmoAutoLoader {
         //    本机制的定位是「袋子里的弹药自动补到副手」（见类注释第 18-19 行：
         //    「弹药直接从收纳袋里取」）—— 没有袋子，就没有「自动补弹」这件事可言，
         //    副手该由玩家自己管。
-        if (BallPouchHelper.allPouchStacks(player).isEmpty()) {
+        List<ItemStack> allPouches = BallPouchHelper.allPouchStacks(player);
+        if (allPouches.isEmpty()) {
             return;
         }
 
@@ -146,28 +148,9 @@ public final class BallAmmoAutoLoader {
             return;
         }
 
-        // ③ 看副手：
-        //    · 拿着非球物品 → 完全不碰
-        //    · 拿着同种球、且**耐久不比袋里最旧的那颗更差** → 不用换
-        //
-        //    ⚠️ 后半句的「耐久」不能省：只比「同种」的话，副手拿着满耐久的球时就直接返回，
-        //    袋里那颗刚回收、已经用过的同类球就永远轮不上 —— 而「先把旧的打出去」
-        //    正是作者要求的行为（作者反馈的「袋里只有满耐久时，用过的同类球不会替换到副手」）。
         ItemStack offhand = player.getOffhandItem();
         boolean occupied = !offhand.isEmpty();
 
-        // ★★ 副手是收纳袋 + 正在蓄力装填 → 临时换手（作者 2026-11-12 指定）
-        //
-        // 作者的原话：「让副手是袋子的时候也触发上膛动画，在完成上膛前把袋子挤到
-        // 一个额外的隐藏物品栏里，把目标弹药拿出来，完成上膛后再把副手的弹药放回收纳袋
-        // 并让收纳袋从隐藏的额外物品栏回来。」
-        //
-        // 为什么非这样不可：原版 `CrossbowItem.tryLoadProjectiles` 只认**手持的球**。
-        // 副手拎着袋子时它什么都找不到，装填直接不起来 —— 而这恰恰是作者最自然的用法
-        // （主手弩、副手袋子）。所以装填期间必须让副手上真的有一颗球。
-        //
-        // ⚠️ 只认「正在蓄力」这一个瞬间（`isUsingItem` + 使用中的就是主手那把弩）：
-        //    平时副手拎着袋子不该被无端顶掉，那是玩家自己的搭配。
         if (occupied && BallPouchHelper.isPouch(offhand) && isChargingCrossbow(player, mainHand)) {
             borrowFromPouch(player, offhand, wanted);
             return;
@@ -180,15 +163,13 @@ public final class BallAmmoAutoLoader {
                 && BallPouchItem.sameKind(offhand, wanted)
                 && BallPouchItem.remainingToughness(offhand)
                         <= BallPouchItem.lowestToughnessInPouches(player, wanted)) {
-            // 诊断：副手已经是最该用的那颗 → 正常跳过。
-            // 排查「补不上来」时需要它，否则分不清是「合理跳过」还是「逻辑没走到」。
             diagnose(player, "副手已是最旧的一颗，跳过", wanted, offhand);
             return;
         }
 
         // ④ 先抽一颗目标种类的球（抽不到就整段不动，别白换掉副手那颗）
         ItemStack taken = ItemStack.EMPTY;
-        for (ItemStack pouch : BallPouchHelper.allPouchStacks(player)) {
+        for (ItemStack pouch : allPouches) {
             taken = BallPouchItem.takeLowestDurability(pouch, wanted);
             if (!taken.isEmpty()) {
                 break;
@@ -301,66 +282,67 @@ public final class BallAmmoAutoLoader {
         //    先取袋子的话，下面 `deliverReturned` 会把球塞进背包而不是袋子，
         //    玩家看到的就是「那颗球没回袋子里」。袋子还在槽里时收球，才能落回它自己身上。
         ItemStack leftover = player.getOffhandItem();
-        RotationCraft.LOGGER.info("[ball][还袋] 副手此刻={}（isBall={}），stash里球数={}",
+        RotationCraft.LOGGER.debug("[ball][还袋] 副手此刻={}（isBall={}），stash里球数={}",
                 leftover.isEmpty() ? "空" : leftover.getItem().toString() + " x" + leftover.getCount(),
                 BallAmmo.isBall(leftover),
                 countInPouch(BallPouchHelper.stashedPouch(player)));
-        if (!leftover.isEmpty() && BallAmmo.isBall(leftover)) {
+        if (!leftover.isEmpty() && (BallAmmo.isBall(leftover) || BallClusterItem.isCluster(leftover))) {
             player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
-            BallPouchHelper.deliverReturned(player, leftover.copy());
-            RotationCraft.LOGGER.info("[ball][还袋] 副手的球已收回袋子");
+            ItemStack returned = leftover.copy();
+            if (BallPouchHelper.deliverReturned(player, returned) == BallPouchHelper.Delivery.NOWHERE) {
+                player.drop(returned, false);
+            }
+            RotationCraft.LOGGER.debug("[ball][还袋] 副手的球已收回袋子");
         }
 
         ItemStack pouch = BallPouchHelper.unstashPouch(player);
         if (pouch.isEmpty()) {
             return;
         }
-        RotationCraft.LOGGER.info("[ball][还袋] 取出袋子，球数={}，副手现在={}", countInPouch(pouch),
+        RotationCraft.LOGGER.debug("[ball][还袋] 取出袋子，球数={}，副手现在={}", countInPouch(pouch),
                 player.getOffhandItem().isEmpty() ? "空" : player.getOffhandItem().getItem().toString());
 
         if (player.getOffhandItem().isEmpty()) {
             player.setItemInHand(InteractionHand.OFF_HAND, pouch);
-            RotationCraft.LOGGER.info("[ball][还袋] 袋子已放回副手");
+            RotationCraft.LOGGER.debug("[ball][还袋] 袋子已放回副手");
         } else {
-            // 副手被别的东西占了 —— 袋子退回背包（进袋子自己 / 背包 / 掉落，都行），不能凭空消失
-            BallPouchHelper.deliverReturned(player, pouch);
-            RotationCraft.LOGGER.info("[ball][还袋] 副手被占，袋子退回背包");
+            // 副手被别的东西占了 —— 袋子退回背包，背包再满则掉在脚下，绝不凭空消失
+            if (BallPouchHelper.deliverReturned(player, pouch) == BallPouchHelper.Delivery.NOWHERE) {
+                player.drop(pouch, false);
+            }
+            RotationCraft.LOGGER.debug("[ball][还袋] 副手被占，袋子退回背包");
         }
         BallPouchHelper.syncPouchToClient(player);
     }
 
-    /**
-     * <b>装填期间临时换手</b> —— 把副手的袋子挪进隐藏槽，换上一颗选中种类的球。
-     *
-     * <p>对应作者 2026-11-12 指定的前半段。做完之后原版
-     * {@code CrossbowItem.tryLoadProjectiles} 就能在副手找到球、正常跑完装填动画；
-     * 装填结束时由 {@link #restoreStashedPouch} 把袋子换回来。</p>
-     *
-     * <h2>抽不到球怎么办</h2>
-     * <p>整段<b>回滚</b>：袋子原样放回副手。绝不能出现「袋子被挪走了、球又没拿到」
-     * 这种两头空的局面 —— 那是把玩家的东西弄丢了。</p>
-     */
     private static void borrowFromPouch(Player player, ItemStack pouch, ItemStack wanted) {
         if (!BallPouchHelper.stashPouch(player, pouch)) {
             return;
         }
         player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
 
-        // 注意：`allPouchStacks` 已经把隐藏槽里的袋子算进去了（见 BallPouchHelper）。
-        // ⚠️ 但**不能**假设「拿到的那份就是存储里那个对象」—— 见下面写回那段的说明。
-        ItemStack taken = ItemStack.EMPTY;
-        ItemStack usedPouch = ItemStack.EMPTY;
-        for (ItemStack candidate : BallPouchHelper.allPouchStacks(player)) {
-            int before = countInPouch(candidate);
-            taken = BallPouchItem.takeLowestDurability(candidate, wanted);
-            int after = countInPouch(candidate);
-            RotationCraft.LOGGER.info("[ball][借球] 候选袋球数 {} -> {}，取到={}（与入参同一对象? {}）",
-                    before, after,
-                    taken.isEmpty() ? "空" : taken.getHoverName().getString(),
-                    candidate == pouch);
-            if (!taken.isEmpty()) {
-                usedPouch = candidate;
-                break;
+        // 优先从刚刚暂存的副手收纳袋里取；只有当它里面没有时，再去其他收纳袋里找，
+        // 且绝不能拿「其他袋子」去覆盖隐藏槽里的副手袋子（否则会造成复制+蒸发漏洞）。
+        ItemStack stashedRef = BallPouchHelper.stashedPouch(player);
+        ItemStack taken = stashedRef.isEmpty()
+                ? ItemStack.EMPTY
+                : BallPouchItem.takeLowestDurability(stashedRef, wanted);
+        boolean tookFromStashed = !taken.isEmpty();
+
+        if (!tookFromStashed) {
+            for (ItemStack candidate : BallPouchHelper.allPouchStacks(player)) {
+                if (candidate == stashedRef) {
+                    continue;
+                }
+                int before = countInPouch(candidate);
+                taken = BallPouchItem.takeLowestDurability(candidate, wanted);
+                int after = countInPouch(candidate);
+                RotationCraft.LOGGER.debug("[ball][借球] 候选袋球数 {} -> {}，取到={}",
+                        before, after,
+                        taken.isEmpty() ? "空" : taken.getHoverName().getString());
+                if (!taken.isEmpty()) {
+                    break;
+                }
             }
         }
 
@@ -370,19 +352,10 @@ public final class BallAmmoAutoLoader {
             return;
         }
 
-        // ⚠️⚠️ **扣完球必须把那个袋子显式写回隐藏槽**（作者 2026-11-13 实测：球被复制）。
-        //
-        //    现象：装填能成功，但袋里的球数一颗不少 —— 装十次就白拿十颗，是个刷球漏洞。
-        //
-        //    根因：`BallPouchItem.takeLowestDurability` 是**就地改 ItemStack 组件**的
-        //    （`pouch.set(POUCH_CONTENTS, ...)`）。改的是它手里那个 ItemStack。
-        //    而 attachment 的 `getData` 返回的那份**不保证**与存储里是同一个对象 ——
-        //    扣球扣在临时副本上，真袋子纹丝不动，下一 tick 又能取到同样一颗。
-        //
-        //    所以取到球之后，把**改过的这一份**写回隐藏槽，让存储指向它。
-        if (!usedPouch.isEmpty()) {
-            BallPouchHelper.stashPouch(player, usedPouch);
-            RotationCraft.LOGGER.info("[ball][借球] 写回stash后：stash里球数={}，countOf={}",
+        // 只在改动的是暂存槽本身时才回写隐藏槽，保证扣掉的球数持久化进同一个袋子
+        if (tookFromStashed) {
+            BallPouchHelper.stashPouch(player, stashedRef);
+            RotationCraft.LOGGER.debug("[ball][借球] 写回stash后：stash里球数={}，countOf={}",
                     countInPouch(BallPouchHelper.stashedPouch(player)),
                     BallAmmoSelection.countOf(player, wanted));
         }
@@ -432,6 +405,16 @@ public final class BallAmmoAutoLoader {
      * <p>不清的话它会一直挂在表里（每条只有一个 UUID + boolean，量很小，
      * 但长期开放的服务器上没必要留着）。</p>
      */
+    @SubscribeEvent
+    public static void onPlayerDeath(
+            net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        if (event.getEntity() instanceof Player player
+                && !player.level().isClientSide()
+                && BallPouchHelper.hasStashedPouch(player)) {
+            restoreStashedPouch(player);
+        }
+    }
+
     @SubscribeEvent
     public static void onPlayerLoggedOut(
             net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {

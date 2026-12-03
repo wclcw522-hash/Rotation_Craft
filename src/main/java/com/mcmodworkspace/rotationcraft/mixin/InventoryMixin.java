@@ -45,11 +45,12 @@ public class InventoryMixin {
     @Inject(method = "setSelectedSlot", at = @At("HEAD"), cancellable = true, require = 0)
     private void rotationcraft$lockSlotWhileCasting(int slot, CallbackInfo ci) {
         // 自己回位时放行
-        if (FlailItem.SLOT_SET_BYPASS) {
+        if (FlailItem.isSlotSetBypass()) {
             return;
         }
         Inventory self = (Inventory) (Object) this;
-        for (int i = 0; i < self.getContainerSize(); i++) {
+        int hotbarSize = Inventory.getSelectionSize();
+        for (int i = 0; i < hotbarSize; i++) {
             if (FlailItem.isCasting(self.getItem(i))) {
                 ci.cancel();
                 return;
