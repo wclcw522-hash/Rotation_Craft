@@ -668,7 +668,9 @@ public class FlailItem extends Item {
         //   球的 `toughness == 0` 语义是「一碰就碎」（`isTough()` false ⇒ 撞什么都 burst），
         //   直接灌进去 ⇒ 锤头刚碰到东西就碎。作者 2026-11-01 定的是「不坚固的球做的流星锤
         //   耐久就设置成 1 点」—— 能挨一下。见 flailMaxToughness。
-        head.setToughness(flailMaxToughness(stack));
+        int maxTough = flailMaxToughness(stack);
+        int curTough = (maxTough == BallBehavior.TOUGH_FOREVER) ? maxTough : flailRemainingToughness(stack, maxTough);
+        head.setToughness(curTough);
         head.setWeight(startProfile.weight());
         head.setBounce(startProfile.bounce());
         head.setPierceLevel((byte) startProfile.penetration());

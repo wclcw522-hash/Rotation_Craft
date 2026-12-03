@@ -1059,22 +1059,14 @@ public class FlailHeadEntity extends BallProjectile {
     }
 
     /**
-     * 这颗球有没有「自动回收类」词条 —— 有就让锤头自动收线。
+     * 这颗球有没有「自动回归类」词条 —— 有就让锤头在 FLYING 阶段按球那套飞回主人。
      *
-     * <p>三条都走同一个出口：
-     * <ul>
-     *   <li>【空气动力球】{@code aerodynamic_ball} —— 球静止后自动飞回</li>
-     *   <li>【忠诚】{@code loyalty} —— 唯一特性，完整球才有</li>
-
-     *   <li>【魔法·回收】{@code TRAIT_MAGIC_RECOVER} —— 魔法球的一档</li>
-     * </ul>
+     * <p>【魔法·回收】只是真正回收成功时给主人加随机正面效果，并不赋予自动回归能力，
+     * 否则青金石流星锤落水或停稳后会自己起飞回家。</p>
      */
     private boolean autoRetrieveWanted() {
         BallBehavior.BallProfile profile = this.profile();
         if (profile.loyalty()) {
-            return true;
-        }
-        if (this.traitFired(TRAIT_MAGIC_RECOVER)) {
             return true;
         }
         return net.neoforged.fml.ModList.get().isLoaded("minecraft")
@@ -1357,6 +1349,16 @@ public class FlailHeadEntity extends BallProjectile {
      * {@code BallItem.applyToughness} 写回），而流星锤在飞行途中就要能扣，
      * 所以直接改物品栈的组件。</p>
      */
+    @Override
+    protected void consumeDurability(String cause) {
+        this.consumeOneToughness(cause);
+    }
+
+    @Override
+    protected void burst() {
+        this.shatter();
+    }
+
     public void consumeOneToughness(String cause) {
         if (this.level().isClientSide()) {
             return;
@@ -1504,6 +1506,8 @@ public class FlailHeadEntity extends BallProjectile {
                     at.shrink(1);
                 }
             }
+            player.containerMenu.broadcastChanges();
+            player.getInventory().setChanged();
         }
 
         this.level().broadcastEntityEvent(this, (byte) 3);
@@ -1674,6 +1678,9 @@ public class FlailHeadEntity extends BallProjectile {
         // ① 撞方块扣 1 点（写物品组件 + 同步实体字段）。
         if (hitResult instanceof BlockHitResult) {
             this.consumeOneToughness("撞到方块");
+            if (this.isRemoved()) {
+                return;
+            }
         }
 
         // ② 词条（脉冲 / 点金 / 尖刺 / 破坏王 / 弹射 / 碎裂）全在球那边

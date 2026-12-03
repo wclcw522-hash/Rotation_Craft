@@ -5,6 +5,26 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.12 —— 修复流星锤剩 1 耐久错误瞬间收回及青金石锤头入水误触发回归（2026-12-03）
+
+### 本版改的
+
+**① 修复所有流星锤在仅剩 1 点耐久时错误瞬间收回手中**（BallPhysicsCore / FlailHeadEntity / FlailItem）
+
+- 将 `BallPhysicsCore.consumeDurability` 与 `burst` 改为 `protected` 并在 `FlailHeadEntity` 统一覆写转发到 `consumeOneToughness` 与 `shatter`，彻底消除父类反弹/破坏王/穿透/雷劈路径在同一刻对实体字段二次扣耐久导致静默 `burst()` 销毁锤头却留下手中物品（假收回）的漏洞
+- 在 `FlailItem` 生成锤头实体时按物品真实剩余耐久灌入 `head.setToughness(...)`，使实体字段与物品组件从出手起保持一致
+- 在 `FlailHeadEntity.onHit` 扣耐久后增加 `isRemoved()` 早退守卫，并在 `shatter()` 销毁物品后主动广播容器同步客户端
+
+**② 修复青金石流星锤入水后异常触发自动回归**（FlailHeadEntity / docs/流星锤.md）
+
+- 从 `FlailHeadEntity.autoRetrieveWanted()` 中移除误判的 `TRAIT_MAGIC_RECOVER`（【魔法·回收】仅用于在真正回收成功时对主人施加随机正面效果，并不赋予自动回归能力），仅保留【忠诚】与【空气动力球】附魔两条自动回归判据
+- 同步更正 `docs/流星锤.md` 中关于自动回归词条的描述
+
+### 验证
+
+- 编译：`C:\mcbuild\07-NeoForge-26.2` 走 Gradle 9.8.0 编译 `BUILD SUCCESSFUL`
+- 产物：`[旋转工艺] Rotation_Craft-1.2.2.12.jar`，已部署至游戏 `mods/`、归档区 `dist/` 与 `GitHub/dist/`
+
 ## 1.2.2.11 —— 修复流星锤远距离绳子闪烁抽搐与收绳闪现并恢复重力拉回（2026-12-03）
 
 ### 本版改的

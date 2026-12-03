@@ -3386,7 +3386,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
      * <p>同一 tick 内只结算一次 —— 球在方块表面抖动时可能连续触发碰撞，
      * 那种重复绝不该算成「弹了两次」。</p>
      */
-    private void consumeDurability(String cause) {
+    protected void consumeDurability(String cause) {
         int toughness = this.getToughness();
         if (toughness == BallBehavior.TOUGH_FOREVER || toughness <= BallBehavior.NOT_TOUGH) {
             return;
@@ -4783,7 +4783,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
      * <p>掉落概率与数量由 {@link BallBehavior.BallDrop} 配置 ——
      * 例如圆石球 60% 掉 1–2 个碎石、「雪球？」10% 掉 1 个碎石。</p>
      */
-    private void burst() {
+    protected void burst() {
         if (this.level().isClientSide()) {
             return;
         }
