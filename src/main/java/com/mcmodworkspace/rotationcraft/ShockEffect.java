@@ -9,6 +9,8 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.util.RandomSource;
@@ -110,15 +112,26 @@ public class ShockEffect extends MobEffect {
     /** 生物在锁定窗口里被压回去时，行走目标点取多远 —— 只要方向对，距离无所谓 */
     private static final double LOCK_WANDER_DISTANCE = 3.0D;
 
+    /** 生物单次震荡转向最小/最大水平偏转角（度，左右随机选侧） */
+    private static final float MIN_MOB_YAW_TURN = 45.0F;
+    private static final float MAX_MOB_YAW_TURN = 135.0F;
+
+    /** 生物震荡最大俯仰角（度） */
+    private static final float MOB_MAX_PITCH = 45.0F;
+
+    /** 二阶段（锁定窗口外）AI 每刻最多往目标方向转回的角度（度） */
+    private static final float POST_LOCK_MAX_YAW_TURN = 6.0F;
+    private static final float POST_LOCK_MAX_PITCH_TURN = 3.0F;
+
     /**
      * 每只受影响实体的「锁定值」。
      *
-     * @param yaw           本效果最近一次扭完之后朝向的水平角
+     * @param yaw           本效果最近一次扭完或限速后的水平角
      * @param pitch         同上，俯仰角
      * @param totalDuration 效果<b>本次</b>的总时长（刻）—— 用来算「前 X%」的边界。
-     *                      效果被刷新 / 重挂时跟着更新
+     * @param lastRemaining 上一次记录时的剩余时长（刻）—— 用来准确判断效果是否被刷新重挂
      */
-    private record Lock(float yaw, float pitch, int totalDuration) {
+    private record Lock(float yaw, float pitch, int totalDuration, int lastRemaining) {
     }
 
     /**
@@ -181,17 +194,100 @@ public class ShockEffect extends MobEffect {
     }
 
     /**
-     * 每刻（实体 tick 之后）检查【震荡】并执行转向 / 维持锁定。
-     *
-     * <p>放在 {@code EntityTickEvent.Post} 是关键：这时 AI 已经跑完，
-     * 我们设的速度/朝向会一直保留到下一刻的移动结算 —— 生物这才真的会歪。</p>
-     *
-     * <p>处理分两种情形：</p>
+     * AI 执行完毕后、{@code travel()} 之前介入【震荡】效果（由 {@code MobMixin} 调用）：
      * <ul>
-     *   <li><b>到点该扭了</b>：扭一下，并把扭完的朝向记进 {@link #LOCKS}</li>
-     *   <li><b>还没到点、且仍在锁定窗口内</b>：把朝向与行走目标<b>压回</b>记下的值 ——
-     *       这就是「这段时长里只有本效果能改方向」的实现方式</li>
+     *   <li>完整保留 {@code targetSelector}/{@code goalSelector}/{@code Brain}，保持索敌与攻击意愿</li>
+     *   <li>挂上首刻、刷新或每过 {@code interval} 刻立刻明显转向，并在一阶段窗口内完全锁死朝向与迈步方向</li>
+     *   <li>二阶段允许慢慢回正，但限制每刻最大转回角速度（{@value #POST_LOCK_MAX_YAW_TURN}°/刻），避免瞬间甩回头</li>
      * </ul>
+     */
+    public static void onMobAiStepTail(Mob creature) {
+        if (creature.level().isClientSide()) {
+            return;
+        }
+        MobEffectInstance instance = creature.getEffect(ModEffects.SHOCK);
+        if (instance == null) {
+            return;
+        }
+
+        int remaining = instance.getDuration();
+        int interval = intervalFor(instance.getAmplifier());
+        Lock previous = LOCKS.get(creature.getUUID());
+        boolean refreshed = previous != null && remaining > previous.lastRemaining();
+        int totalDuration = (previous == null || refreshed)
+                ? remaining
+                : Math.max(previous.totalDuration(), remaining);
+        int elapsed = Math.max(0, totalDuration - remaining);
+        float fraction = lockFractionFor(instance.getAmplifier());
+        boolean inLockWindow = elapsed < totalDuration * fraction;
+        boolean triggerShock = previous == null || refreshed || (elapsed > 0 && elapsed % interval == 0);
+
+        float yaw;
+        float pitch;
+        if (triggerShock) {
+            float baseYaw = previous != null ? previous.yaw() : creature.getYRot();
+            float basePitch = previous != null ? previous.pitch() : creature.getXRot();
+            yaw = rollMobYaw(baseYaw, creature.getRandom());
+            pitch = rollMobPitch(basePitch, creature.getRandom());
+        } else if (inLockWindow) {
+            yaw = previous.yaw();
+            pitch = previous.pitch();
+        } else {
+            float aiYaw = Mth.degreesDifferenceAbs(previous.yaw(), creature.getYHeadRot()) > 0.5F
+                    ? creature.getYHeadRot()
+                    : creature.getYRot();
+            float aiPitch = creature.getXRot();
+            yaw = Mth.wrapDegrees(Mth.approachDegrees(previous.yaw(), aiYaw, POST_LOCK_MAX_YAW_TURN));
+            pitch = Mth.clamp(
+                    Mth.approachDegrees(previous.pitch(), aiPitch, POST_LOCK_MAX_PITCH_TURN),
+                    -MOB_MAX_PITCH, MOB_MAX_PITCH);
+        }
+
+        LOCKS.put(creature.getUUID(), new Lock(yaw, pitch, totalDuration, remaining));
+        applyMobOrientation(creature, yaw, pitch);
+
+        if (inLockWindow || triggerShock) {
+            boolean hadMoveInput = Math.abs(creature.zza) > 1.0E-3F || Math.abs(creature.xxa) > 1.0E-3F;
+            creature.setXxa(0.0F);
+            boolean hasTarget = creature.getTarget() != null && creature.getTarget().isAlive();
+            if (hasTarget || hadMoveInput || triggerShock) {
+                AttributeInstance moveAttr = creature.getAttribute(Attributes.MOVEMENT_SPEED);
+                float baseSpeed = (moveAttr != null && moveAttr.getValue() > 0.0D)
+                        ? (float) moveAttr.getValue()
+                        : 0.25F;
+                float forward = Math.max(Math.max(creature.getSpeed(), creature.zza), baseSpeed);
+                creature.setSpeed(forward);
+            }
+            Vec3 vel = creature.getDeltaMovement();
+            double horiz = Math.hypot(vel.x, vel.z);
+            if (horiz > 1.0E-4D) {
+                double rad = Math.toRadians(yaw);
+                creature.setDeltaMovement(-Math.sin(rad) * horiz, vel.y, Math.cos(rad) * horiz);
+            }
+        }
+    }
+
+    private static float rollMobYaw(float baseYaw, RandomSource random) {
+        float sign = random.nextBoolean() ? 1.0F : -1.0F;
+        float delta = MIN_MOB_YAW_TURN + random.nextFloat() * (MAX_MOB_YAW_TURN - MIN_MOB_YAW_TURN);
+        return Mth.wrapDegrees(baseYaw + sign * delta);
+    }
+
+    private static float rollMobPitch(float basePitch, RandomSource random) {
+        float delta = (random.nextFloat() - 0.5F) * PITCH_SWING;
+        return Mth.clamp(basePitch + delta, -MOB_MAX_PITCH, MOB_MAX_PITCH);
+    }
+
+    private static void applyMobOrientation(Mob creature, float yaw, float pitch) {
+        creature.setYRot(yaw);
+        creature.setXRot(pitch);
+        creature.setYHeadRot(yaw);
+        creature.yBodyRot = yaw;
+    }
+
+    /**
+     * 每刻（实体 tick 之后）维护玩家与非 Mob 生物的【震荡】转向，
+     * 对 {@link Mob} 则压实 {@code travel()} 后的身体/头部朝向避免被 {@code tickHeadTurn} 拽偏。
      */
     @SubscribeEvent
     public static void onEntityTickPost(EntityTickEvent.Post event) {
@@ -203,31 +299,35 @@ public class ShockEffect extends MobEffect {
             return;
         }
 
+        if (mob instanceof Mob creature) {
+            Lock lock = LOCKS.get(creature.getUUID());
+            if (lock != null) {
+                applyMobOrientation(creature, lock.yaw(), lock.pitch());
+            }
+            return;
+        }
+
         int remaining = instance.getDuration();
         int interval = intervalFor(instance.getAmplifier());
         Lock previous = LOCKS.get(mob.getUUID());
-        // 效果被刷新 / 重挂（剩余时长变大）时，把「总时长」跟着更新，窗口边界才不会算错
-        int totalDuration = previous == null ? remaining : Math.max(previous.totalDuration(), remaining);
+        boolean refreshed = previous != null && remaining > previous.lastRemaining();
+        int totalDuration = (previous == null || refreshed)
+                ? remaining
+                : Math.max(previous.totalDuration(), remaining);
+        int elapsed = Math.max(0, totalDuration - remaining);
 
-        if (remaining % interval == 0) {
-            // —— 到点扭一下，并把结果记成新的锁定值 ——
+        if (previous == null || refreshed || (elapsed > 0 && elapsed % interval == 0)) {
             applyShock(mob);
-            LOCKS.put(mob.getUUID(), new Lock(mob.getYRot(), mob.getXRot(), totalDuration));
+            LOCKS.put(mob.getUUID(), new Lock(mob.getYRot(), mob.getXRot(), totalDuration, remaining));
             return;
         }
 
-        if (previous == null) {
-            // 没记录（比如刚挂上、还没轮到第一个转向刻）—— 就以当前朝向为基准先锁住
-            LOCKS.put(mob.getUUID(), new Lock(mob.getYRot(), mob.getXRot(), totalDuration));
-            return;
-        }
-
-        // —— 还没到点：若仍在锁定窗口内，压回记下的朝向 ——
-        int elapsed = totalDuration - remaining;
         float fraction = lockFractionFor(instance.getAmplifier());
         if (elapsed >= totalDuration * fraction) {
-            return;   // 窗口已过，放它自由行动
+            LOCKS.put(mob.getUUID(), new Lock(previous.yaw(), previous.pitch(), totalDuration, remaining));
+            return;
         }
+        LOCKS.put(mob.getUUID(), new Lock(previous.yaw(), previous.pitch(), totalDuration, remaining));
         restoreLock(mob, previous);
     }
 
@@ -235,8 +335,7 @@ public class ShockEffect extends MobEffect {
      * 把持有者的朝向与移动方向<b>压回</b>锁定的值。
      *
      * <p>玩家与非玩家分头处理：玩家的朝向是客户端状态、必须发包（坐标不变，只改朝向）；
-     * 生物的朝向在服务端改即可，另外还要把 {@code MoveControl} 的行走目标
-     * 重新指回锁定方向 —— 只改朝向不改目标点的话，下一刻 AI 就会照自己的目标拐走。</p>
+     * 非玩家生物同步视角并沿标准 MC 前方刷新 {@code MoveControl} 目标点。</p>
      */
     private static void restoreLock(LivingEntity mob, Lock lock) {
         if (mob instanceof ServerPlayer player) {
@@ -402,17 +501,15 @@ public class ShockEffect extends MobEffect {
      */
     private static void applyToMob(Mob creature) {
         RandomSource random = creature.getRandom();
-        double angle = random.nextDouble() * Math.PI * 2.0D;
-        double distance = 3.0D;
+        float yaw = rollMobYaw(creature.getYRot(), random);
+        float pitch = rollMobPitch(creature.getXRot(), random);
+        double rad = Math.toRadians(yaw);
         creature.getMoveControl().setWantedPosition(
-                creature.getX() + Math.cos(angle) * distance,
+                creature.getX() - Math.sin(rad) * LOCK_WANDER_DISTANCE,
                 creature.getY(),
-                creature.getZ() + Math.sin(angle) * distance,
+                creature.getZ() + Math.cos(rad) * LOCK_WANDER_DISTANCE,
                 0.6D);
 
-        float yaw = (float) Math.toDegrees(angle);
-        creature.setYRot(yaw);
-        creature.setYHeadRot(yaw);
-        creature.yBodyRot = yaw;
+        applyMobOrientation(creature, yaw, pitch);
     }
 }

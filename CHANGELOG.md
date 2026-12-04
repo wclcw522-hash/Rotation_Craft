@@ -5,6 +5,16 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.21 —— 重做【震荡】对生物转向与移动控制，保索敌移动且一阶段真锁角（2026-12-04）
+
+### 本版改的
+
+**① 【震荡】生物转向与一阶段视角锁死重做**（MobMixin / ShockEffect / rotation_craft.mixins.json）
+
+- 新增 `MobMixin` 挂载于 `Mob.serverAiStep()` 尾部（AI 寻路与视控算完之后、`travel()` 迈步之前），在完整保留生物 `getTarget()` 索敌与移动意图的前提下，于一阶段（前 15%~75% 时长）严格锁死头/身体朝向与迈步方向、阻止原版 `MoveControl`/`LookControl` 瞬间甩回头，在二阶段施加每刻最多转回 `6°` 的转向阻尼，并保留 `EntityTickEvent.Post` 压实防止 `tickHeadTurn` 拽歪
+- 将震荡节拍基准由 `remaining % interval == 0` 改为 `elapsed = totalDuration - remaining`：挂上首刻或被刷新时立即随机向左右偏转 `45°~135°`（俯仰 `±30°`），修复非整除时长时一阶段开头锁在原瞄准方向的问题
+- 修正 `applyToMob` 沿用极坐标 `cos`/`sin` 当 MC `yaw` 导致的 90° 坐标系偏差，统一使用标准 MC 前方向量 `(-sin(yaw), cos(yaw))`
+
 ## 1.2.2.20 —— 修复坚固球反弹黏壳连击导致【熔融物烧伤】瞬间叠满级（2026-12-04）
 
 ### 本版改的
