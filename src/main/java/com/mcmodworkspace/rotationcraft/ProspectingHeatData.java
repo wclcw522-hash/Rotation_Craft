@@ -183,7 +183,7 @@ public class ProspectingHeatData extends SavedData {
         // 所以真正参与结算的只有「超出宽限期的那部分刻数」。
         long decayTicks = elapsed - BallProspecting.HEAT_DECAY_DELAY_TICKS;
         if (decayTicks > 0) {
-            heat = Math.max(0.0F, heat - DECAY_PER_TICK * decayTicks);
+            heat = Math.max(0.0F, heat - Config.heatDecayPerTick() * decayTicks);
             // 消散到零就整条删掉，别让存档越滚越大
             if (heat <= 0.0F) {
                 this.entries.remove(key);

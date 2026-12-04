@@ -71,8 +71,8 @@ public final class RedstonePulse {
         // ⚠️ AABB 只是**粗筛**，它是个立方体 —— inflate(7) 出来边长 14，
         //    角落离中心 7√3 ≈ 12.1 格，远远超出作者要的「半径 7 格范围内」。
         //    所以下面必须再按**实际距离**精筛一次（2026-10-10 自查时发现并修掉）。
-        AABB box = new AABB(center, center).inflate(RADIUS);
-        double radiusSqr = RADIUS * RADIUS;
+        AABB box = new AABB(center, center).inflate(Config.pulseRadius());
+        double radiusSqr = Config.pulseRadius() * Config.pulseRadius();
         List<LivingEntity> nearby = level.getEntitiesOfClass(LivingEntity.class, box);
 
         for (LivingEntity target : nearby) {
@@ -90,16 +90,16 @@ public final class RedstonePulse {
             int armor = BallProspecting.effectiveArmorValue(target);
 
             // 不合格：既没有金属装备，护甲值也没超过 20 —— 完全不受影响
-            if (metal <= 0 && armor <= ARMOR_TO_QUALIFY) {
+            if (metal <= 0 && armor <= Config.pulseArmorToQualify()) {
                 continue;
             }
 
             // 装备够厚 → 升级成震荡 2
-            boolean strong = metal >= METAL_FOR_STRONG || armor >= ARMOR_FOR_STRONG;
+            boolean strong = metal >= Config.pulseMetalForStrong() || armor >= Config.pulseArmorForStrong();
             // 【脉冲】触发概率（当前 100% 必触发；以后调这个常量即可）
             target.addEffect(new MobEffectInstance(
                     ModEffects.SHOCK,
-                    strong ? DURATION_STRONG : DURATION_BASE,
+                    strong ? Config.pulseDurationStrong() : Config.pulseDurationBase(),
                     strong ? AMPLIFIER_STRONG : 0));
         }
     }

@@ -30,6 +30,15 @@ public class RotationCraft {
         ModMenus.register(modEventBus);
         ModEffects.register(modEventBus);
 
+        // ===== 配置（作者 2026-12-04 指定）=====
+        //
+        // 挂在 COMMON：两端加载同一份文件，代码里读 Config.xxx() 永远不会撞上
+        // 「配置尚未加载」。这里暴露的都是玩法数值（球上限、手感、词条参数、怪物 AI、
+        // 流星锤、弩、热量、战利品、效果、附魔）。位掩码 / UI 布局 / 渲染几何 / 缓存容量
+        // 一律不进 —— 那些改了只会崩，不会好玩。
+        //
+        // ⚠️ 默认值与原先硬编码的常量**完全一致**：不填任何东西时手感一点不变。
+        modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.COMMON, Config.SPEC);
 
         // 右键投掷 + 蓄力链路（全部走官方事件，无 Mixin）
         // 战利品箱里生成球（作者 2026-10-18）—— LootTableLoadEvent 属于 GAME 总线，

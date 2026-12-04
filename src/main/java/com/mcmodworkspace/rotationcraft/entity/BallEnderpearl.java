@@ -1,5 +1,7 @@
 package com.mcmodworkspace.rotationcraft.entity;
 
+import com.mcmodworkspace.rotationcraft.Config;
+
 import com.mcmodworkspace.rotationcraft.ModEntities;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -46,7 +48,7 @@ public class BallEnderpearl extends ThrownEnderpearl {
         // 先补上弹药伤害
         Entity entity = hitResult.getEntity();
         if (this.level() instanceof ServerLevel serverLevel) {
-            entity.hurtServer(serverLevel, this.damageSources().thrown(this, this.getOwner()), AMMO_DAMAGE);
+            entity.hurtServer(serverLevel, this.damageSources().thrown(this, this.getOwner()), Config.enderPearlAmmoDamage());
         }
 
         // ===== 【移形换位】（「其它特殊」类，作者 2026-10-13 指定）=====

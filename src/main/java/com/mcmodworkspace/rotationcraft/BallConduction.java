@@ -47,9 +47,9 @@ public final class BallConduction {
         //    （一度加过 `if (bolt.visualOnly) return;` 把它挡掉，那是错的，已撤。）
 
         BallProjectile best = null;
-        double bestDistance = RADIUS;
+        double bestDistance = Config.conductionRadius();
         for (BallProjectile ball : level.getEntitiesOfClass(BallProjectile.class,
-                bolt.getBoundingBox().inflate(RADIUS))) {
+                bolt.getBoundingBox().inflate(Config.conductionRadius()))) {
             if (!isConductive(ball)) {
                 continue;
             }

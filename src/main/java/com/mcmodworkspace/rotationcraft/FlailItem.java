@@ -377,7 +377,7 @@ public class FlailItem extends Item {
         }
         // ===== 流星锤自己的三行 =====
         tooltip.accept(Component.translatable("tooltip.rotation_craft.flail.line_length",
-                String.valueOf((int) MAX_LINE_LENGTH)).withStyle(ChatFormatting.GRAY));
+                String.valueOf((int) Config.flailMaxLineLength())).withStyle(ChatFormatting.GRAY));
         tooltip.accept(Component.translatable("tooltip.rotation_craft.flail.recover",
                 String.valueOf((int) Math.round(recoverSpeed(profileOf(stack)))))
                 .withStyle(ChatFormatting.GRAY));
@@ -398,8 +398,8 @@ public class FlailItem extends Item {
      * <p>重量 0（回响球）会被夹到 {@link #MIN_RECOVER_WEIGHT}，不会算出 Infinity。</p>
      */
     public static double recoverSpeed(BallBehavior.BallProfile profile) {
-        double weight = Math.max(MIN_RECOVER_WEIGHT, profile.weight());
-        return Math.min(MAX_RECOVER_SPEED, RECOVER_SPEED_NUMERATOR / weight);
+        double weight = Math.max(Config.flailMinRecoverWeight(), profile.weight());
+        return Math.min(Config.flailMaxRecoverSpeed(), Config.flailRecoverSpeedNumerator() / weight);
     }
 
     /**
@@ -675,7 +675,7 @@ public class FlailItem extends Item {
         head.setBounce(startProfile.bounce());
         head.setPierceLevel((byte) startProfile.penetration());
         head.setOriginSlot(player.getInventory().getSelectedSlot());
-        head.setPos(player.getX(), player.getY() + SPIN_HEIGHT, player.getZ());
+        head.setPos(player.getX(), player.getY() + Config.flailSpinHeight(), player.getZ());
         serverLevel.addFreshEntity(head);
     }
 
@@ -727,7 +727,7 @@ public class FlailItem extends Item {
      */
     public static com.mcmodworkspace.rotationcraft.entity.FlailHeadEntity findHead(Level level, Player player) {
         var heads = level.getEntitiesOfClass(com.mcmodworkspace.rotationcraft.entity.FlailHeadEntity.class,
-                player.getBoundingBox().inflate(MAX_LINE_LENGTH + 4.0D),
+                player.getBoundingBox().inflate(Config.flailMaxLineLength() + 4.0D),
                 // ⚠️ `tickCount < MAX_HEAD_LIFE` 是**兜底**（作者 2026-10-19 存档里有个锤头
                 //    扔出去再也没回来，导致手里每把流星锤都被判成「已扔出」、只显示一根绳）。
                 //    超过寿命的锤头视为孤儿，不再认它 —— 这样即使实体还赖在世界上，

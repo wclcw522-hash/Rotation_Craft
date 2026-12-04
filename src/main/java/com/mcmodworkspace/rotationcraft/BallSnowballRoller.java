@@ -135,7 +135,7 @@ public final class BallSnowballRoller {
             clear(ball);
             List<UUID> fresh = new ArrayList<>(rolls);
             Transformation orbiterTransform = new Transformation(
-                    null, new Quaternionf(), new Vector3f(ORBITER_SCALE, ORBITER_SCALE, ORBITER_SCALE), new Quaternionf());
+                    null, new Quaternionf(), new Vector3f(Config.snowballOrbiterScale(), Config.snowballOrbiterScale(), Config.snowballOrbiterScale()), new Quaternionf());
             String ownerTag = ownerTag(ball.getUUID());
             for (int i = 0; i < rolls; i++) {
                 Display.ItemDisplay icon = new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY, level);
@@ -170,7 +170,7 @@ public final class BallSnowballRoller {
         Vec3 center = ball.position();
         // ⚠️ 不要对 gameTime 取模：40 刻正好是 2π 的一个周期，取模在边界上会让角度瞬间归零，
         //    视觉上就是"转一圈突然顿一下"。直接乘，double 精度足够。
-        double baseAngle = (double) ball.level().getGameTime() * ANGULAR_SPEED_PER_TICK;
+        double baseAngle = (double) ball.level().getGameTime() * Config.snowballOrbitAngularSpeedPerTick();
 
         for (int i = 0; i < ids.size(); i++) {
             if (!(level.getEntity(ids.get(i)) instanceof Display.ItemDisplay icon)) {
@@ -178,7 +178,7 @@ public final class BallSnowballRoller {
             }
             // 均分角度 + 逆时针（θ 递增即逆时针，绕 normal 正向）
             double theta = baseAngle + (2.0D * Math.PI * i / ids.size());
-            Vec3 offset = axisU.scale(Math.cos(theta)).add(axisV.scale(Math.sin(theta))).scale(ORBIT_RADIUS);
+            Vec3 offset = axisU.scale(Math.cos(theta)).add(axisV.scale(Math.sin(theta))).scale(Config.snowballOrbitRadius());
             Vec3 pos = center.add(offset);
             icon.setPos(pos.x, pos.y, pos.z);
 

@@ -152,9 +152,9 @@ public final class DogBallBehavior {
     /** 该档位的捡球 CD（刻） */
     public static int pickupCdFor(Tier tier) {
         return switch (tier) {
-            case HIGH -> CD_PICKUP_HIGH;
-            case MID -> CD_PICKUP_MID;
-            case LOW -> CD_PICKUP_LOW;
+            case HIGH -> Config.dogCdPickupHigh();
+            case MID -> Config.dogCdPickupMid();
+            case LOW -> Config.dogCdPickupLow();
         };
     }
 
@@ -304,7 +304,7 @@ public final class DogBallBehavior {
     /** 找 12 格内最稀有的一颗球并去捡 */
     private static void tryPickup(Wolf wolf, Player owner, Tier tier, long now) {
         Level level = wolf.level();
-        AABB box = owner.getBoundingBox().inflate(SCAN_RADIUS);
+        AABB box = owner.getBoundingBox().inflate(Config.dogScanRadius());
         List<Candidate> found = new ArrayList<>();
 
         // 形态一：地上的球实体（已静止）
@@ -346,12 +346,12 @@ public final class DogBallBehavior {
         // 已经贴到球边上了 ⇒ 直接捡起
         Vec3 pos = pick.position();
         double horiz = Math.hypot(wolf.getX() - pos.x, wolf.getZ() - pos.z);
-        if (horiz <= PICKUP_REACH && Math.abs(wolf.getY() - pos.y) <= 2.0D) {
+        if (horiz <= Config.dogPickupReach() && Math.abs(wolf.getY() - pos.y) <= 2.0D) {
             pickUp(wolf, pick);
             return;
         }
         // 否则寻路过去（下一 tick 再判距离）
-        wolf.getNavigation().moveTo(pos.x, pos.y, pos.z, NAV_SPEED);
+        wolf.getNavigation().moveTo(pos.x, pos.y, pos.z, Config.dogNavSpeed());
     }
 
     /** 真把球叼进嘴里 */
@@ -378,14 +378,14 @@ public final class DogBallBehavior {
     /** 叼着球回到主人身边，抛给他 */
     private static void deliverToOwner(Wolf wolf, Player owner, ItemStack held, long now, Tier tier) {
         double dist = Math.hypot(wolf.getX() - owner.getX(), wolf.getZ() - owner.getZ());
-        if (dist > DELIVER_DISTANCE) {
+        if (dist > Config.dogDeliverDistance()) {
             // 还没到 ⇒ 继续往主人那边走
-            wolf.getNavigation().moveTo(owner, NAV_SPEED);
+            wolf.getNavigation().moveTo(owner, Config.dogNavSpeed());
             // < 25% 档：嘴里有球时给速度 II（作者指定）
             if (tier == Tier.LOW) {
                 wolf.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                         net.minecraft.world.effect.MobEffects.SPEED,
-                        40, LOW_HP_SPEED_AMP, false, false, true));
+                        40, Config.dogLowHpSpeedAmp(), false, false, true));
             }
             return;
         }
@@ -419,11 +419,11 @@ public final class DogBallBehavior {
      */
     private static void clearInterceptBuff(Wolf wolf) {
         var speed = wolf.getEffect(net.minecraft.world.effect.MobEffects.SPEED);
-        if (speed != null && speed.getAmplifier() == INTERCEPT_SPEED_AMP) {
+        if (speed != null && speed.getAmplifier() == Config.dogInterceptSpeedAmp()) {
             wolf.removeEffect(net.minecraft.world.effect.MobEffects.SPEED);
         }
         var jump = wolf.getEffect(net.minecraft.world.effect.MobEffects.JUMP_BOOST);
-        if (jump != null && jump.getAmplifier() == INTERCEPT_JUMP_AMP) {
+        if (jump != null && jump.getAmplifier() == Config.dogInterceptJumpAmp()) {
             wolf.removeEffect(net.minecraft.world.effect.MobEffects.JUMP_BOOST);
         }
     }
@@ -448,7 +448,7 @@ public final class DogBallBehavior {
             return false;
         }
         Level level = wolf.level();
-        AABB box = owner.getBoundingBox().inflate(INTERCEPT_BALL_DIST);
+        AABB box = owner.getBoundingBox().inflate(Config.dogInterceptBallDist());
         // 扫的是**所有弹射物**，不只是模组的球 —— 作者 2026-11-19 要求
         // 「无法被拦截的弹射物狗也会试图挡住」。能不能真拦住由命中那一刻判（见 tryIntercept / onIncomingDamage）。
         net.minecraft.world.entity.projectile.Projectile best = null;
@@ -465,12 +465,12 @@ public final class DogBallBehavior {
                 continue;
             }
             Vec3 motion = proj.getDeltaMovement();
-            if (motion.length() < INTERCEPT_MIN_SPEED) {
+            if (motion.length() < Config.dogInterceptMinSpeed()) {
                 continue;   // 没在飞
             }
             // 必须「正飞向主人」：弹射物到主人的距离在缩短
             Vec3 toOwner = owner.getEyePosition().subtract(proj.position());
-            if (toOwner.length() > INTERCEPT_BALL_DIST) {
+            if (toOwner.length() > Config.dogInterceptBallDist()) {
                 continue;
             }
             if (motion.dot(toOwner) <= 0.0D) {
@@ -479,7 +479,7 @@ public final class DogBallBehavior {
             // 狗得在路径附近
             double lateral = distanceToSegment(wolf.position(),
                     proj.position(), owner.getEyePosition());
-            if (lateral > INTERCEPT_PATH_RADIUS) {
+            if (lateral > Config.dogInterceptPathRadius()) {
                 continue;
             }
             double d = proj.distanceToSqr(wolf);
@@ -501,10 +501,10 @@ public final class DogBallBehavior {
         // 追丢了自然在 3 秒后自己消失。
         wolf.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                 net.minecraft.world.effect.MobEffects.SPEED,
-                INTERCEPT_BUFF_TICKS, INTERCEPT_SPEED_AMP, false, false, true));
+                Config.dogInterceptBuffTicks(), Config.dogInterceptSpeedAmp(), false, false, true));
         wolf.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                 net.minecraft.world.effect.MobEffects.JUMP_BOOST,
-                INTERCEPT_BUFF_TICKS, INTERCEPT_JUMP_AMP, false, false, true));
+                Config.dogInterceptBuffTicks(), Config.dogInterceptJumpAmp(), false, false, true));
 
         // ===== 实时预判：瞄球的**未来位置**，不是追尾（作者 2026-11-19）=====
         //
@@ -524,23 +524,23 @@ public final class DogBallBehavior {
         // 狗的实际水平速度（格/刻）：基础属性 × 速度 V 加成 × 寻路倍率
         double baseSpeed = wolf.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
         // 速度 V（amplifier 4）在原版是每级 +20% ⇒ 倍率 1 + 0.2 × (amp+1)
-        double speedBuff = 1.0D + 0.2D * (INTERCEPT_SPEED_AMP + 1);
-        double dogSpeedPerTick = Math.max(0.05D, baseSpeed * speedBuff * INTERCEPT_CHASE_SPEED);
+        double speedBuff = 1.0D + 0.2D * (Config.dogInterceptSpeedAmp() + 1);
+        double dogSpeedPerTick = Math.max(0.05D, baseSpeed * speedBuff * Config.dogInterceptChaseSpeed());
 
         // 抵达时长 = 水平距离 / 狗的速度；封顶 1 秒，免得球在天边时算出一个荒唐的点
         double dist = Math.hypot(wolf.getX() - ballPos.x, wolf.getZ() - ballPos.z);
-        double ticksToArrive = Math.min(INTERCEPT_MAX_LEAD_TICKS, dist / dogSpeedPerTick);
+        double ticksToArrive = Math.min(Config.dogInterceptMaxLeadTicks(), dist / dogSpeedPerTick);
 
         // 预判点 = 球当前位置 + 球速 × 抵达时长；y 仍用狗自身高度（保证可站立、不会往天上跑）
         Vec3 predicted = ballPos.add(ballVel.scale(ticksToArrive));
-        wolf.getNavigation().moveTo(predicted.x, wolf.getY(), predicted.z, INTERCEPT_CHASE_SPEED);
+        wolf.getNavigation().moveTo(predicted.x, wolf.getY(), predicted.z, Config.dogInterceptChaseSpeed());
 
         // 起跳：只在**水平已经贴得很近**、而且**球明显高于本狗**时才跳。
         // 平飞过来的球不需要跳 —— 狗跑过去就能撞上。
         if (wolf.onGround()) {
             double horiz = Math.hypot(wolf.getX() - ballPos.x, wolf.getZ() - ballPos.z);
             double heightDiff = ballPos.y - wolf.getY();
-            if (horiz <= INTERCEPT_JUMP_HORIZ && heightDiff > INTERCEPT_JUMP_HEIGHT) {
+            if (horiz <= Config.dogInterceptJumpHoriz() && heightDiff > Config.dogInterceptJumpHeight()) {
                 wolf.setDeltaMovement(wolf.getDeltaMovement().add(0.0D, 0.55D, 0.0D));
             }
         }
@@ -593,7 +593,7 @@ public final class DogBallBehavior {
 
         wolf.setData(ModAttachments.DOG_HELD_BALL.get(), stack);
         // 拦截 CD 从「接到球」开始算；同时捡球 CD 一并重置（因为还要回去吐球）
-        wolf.setData(ModAttachments.DOG_INTERCEPT_READY_AT.get(), now + CD_INTERCEPT);
+        wolf.setData(ModAttachments.DOG_INTERCEPT_READY_AT.get(), now + Config.dogCdIntercept());
         wolf.setData(ModAttachments.DOG_PICKUP_READY_AT.get(), now);
 
         // 加速不在这里给 —— 已经在「进入拦截动作」时给了（见 tryStartInterceptChase）
@@ -673,7 +673,7 @@ public final class DogBallBehavior {
         // ===== 成功 =====
         event.setCanceled(true);   // 狗不掉血
         wolf.setData(ModAttachments.DOG_HELD_BALL.get(), loot);
-        wolf.setData(ModAttachments.DOG_INTERCEPT_READY_AT.get(), now + CD_INTERCEPT);
+        wolf.setData(ModAttachments.DOG_INTERCEPT_READY_AT.get(), now + Config.dogCdIntercept());
         wolf.setData(ModAttachments.DOG_PICKUP_READY_AT.get(), now);
         direct.discard();          // 弹射物被叼走
         wolf.level().playSound(null, wolf.getX(), wolf.getY(), wolf.getZ(),

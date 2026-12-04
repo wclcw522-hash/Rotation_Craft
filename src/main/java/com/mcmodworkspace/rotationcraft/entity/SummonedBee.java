@@ -1,5 +1,7 @@
 package com.mcmodworkspace.rotationcraft.entity;
 
+import com.mcmodworkspace.rotationcraft.Config;
+
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -74,7 +76,7 @@ public class SummonedBee extends Bee {
     private UUID summonerId;
 
     /** 剩余存活刻数 */
-    private int life = LIFETIME_TICKS;
+    private int life = Config.beeLifetimeTicks();
 
     /**
      * 是不是由带【穿甲】的球召唤的 —— 决定它咬的这一口走不走「真实物理伤害」。
@@ -256,7 +258,7 @@ public class SummonedBee extends Bee {
 
     /** 由召唤方调用：重置寿命计时（生成时用） */
     public void resetLife() {
-        this.life = LIFETIME_TICKS;
+        this.life = Config.beeLifetimeTicks();
     }
 
     // ===== 存读档 =====
@@ -272,6 +274,6 @@ public class SummonedBee extends Bee {
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
         this.summonerId = input.read(TAG_SUMMONER, UUIDUtil.CODEC).orElse(null);
-        this.life = input.getIntOr(TAG_LIFE, LIFETIME_TICKS);
+        this.life = input.getIntOr(TAG_LIFE, Config.beeLifetimeTicks());
     }
 }

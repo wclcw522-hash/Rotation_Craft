@@ -138,7 +138,7 @@ public final class BallHeatHandler {
             return;
         }
         for (BlockPos pos : data.positions()) {
-            if (data.getHeat(pos) < SCALDING_HEAT || !level.isLoaded(pos)) {
+            if (data.getHeat(pos) < Config.heatScalding() || !level.isLoaded(pos)) {
                 continue;
             }
             // 只捞「贴着这一格上方」的实体 —— 脚踩在方块上时身体就在这一格里
@@ -166,12 +166,12 @@ public final class BallHeatHandler {
      * 每刻新建实例纯属浪费。</p>
      */
     private static void checkMoltenOverload(LivingEntity living, float heat) {
-        if (heat < MAX_LIVING_HEAT) {
+        if (heat < Config.heatLivingMax()) {
             return;
         }
         // 到顶之后再涨就压住（作者指定：200 是上限）
-        if (heat > MAX_LIVING_HEAT) {
-            living.setData(ModAttachments.PROSPECTING_HEAT.get(), MAX_LIVING_HEAT);
+        if (heat > Config.heatLivingMax()) {
+            living.setData(ModAttachments.PROSPECTING_HEAT.get(), Config.heatLivingMax());
         }
         if (BallProspecting.countMetalEquipment(living) <= 0) {
             return;   // 没穿金属的，烫不着自己
@@ -249,8 +249,8 @@ public final class BallHeatHandler {
                 } else {
                     // ===== 其它方块：200 封顶，**不破坏**（作者 2026-10-08 指定）=====
                     // 它们会一直冒火、踩上去烫脚，但方块本身永远留在原地。
-                    data.settle(pos, gameTime, COMMON_BLOCK_MAX_HEAT);
-                    data.capHeat(pos, COMMON_BLOCK_MAX_HEAT);
+                    data.settle(pos, gameTime, Config.heatBlockMax());
+                    data.capHeat(pos, Config.heatBlockMax());
                 }
 
                 // 粒子按「绝对热量」判，不是按阈值比例（作者指定：过 50 就冒火）
@@ -273,7 +273,7 @@ public final class BallHeatHandler {
      * 所以频率天然更低，正好符合「少量」。</p>
      */
     private static void emitBlockParticles(ServerLevel level, BlockPos pos, float heat) {
-        if (heat >= SCALDING_HEAT) {
+        if (heat >= Config.heatScalding()) {
             level.sendParticles(ParticleTypes.FLAME,
                     pos.getX() + 0.5D, pos.getY() + 1.05D, pos.getZ() + 0.5D,
                     1, 0.25D, 0.05D, 0.25D, 0.005D);

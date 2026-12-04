@@ -129,7 +129,7 @@ public class MoneyEffect extends MobEffect {
         if (!victim.hasEffect(ModEffects.MONEY)) {
             return;
         }
-        if (victim.getRandom().nextFloat() >= DROP_CHANCE) {
+        if (victim.getRandom().nextFloat() >= Config.moneyDropChance()) {
             return;
         }
 
@@ -163,7 +163,7 @@ public class MoneyEffect extends MobEffect {
             pool = FALLBACK;
         }
         ItemStack stack = new ItemStack(pool.get(victim.getRandom().nextInt(pool.size())));
-        stack.setCount(DROP_COUNT);
+        stack.setCount(Config.moneyDropCount());
         return stack;
     }
 }

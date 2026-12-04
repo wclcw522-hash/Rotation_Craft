@@ -382,7 +382,7 @@ public final class BallAmmo {
         // 强弩 / 极速抬高的是「出手速度」本身，分子分母同时变大而约掉 —— 只放大射程，不放大伤害。
         // 【诸葛连弩】作者 2026-10-12 指定：每级降低 10% 最终伤害（3 级 = -30%）。
         // 放在这里就是「最终伤害」——球之后按 impactDamage() 再乘速度比，基数已是削过的。
-        ball.setDamage(profile.damage() * AMMO_DAMAGE_MULTIPLIER
+        ball.setDamage(profile.damage() * Config.ammoDamageMultiplier()
                 * ModEnchantments.repeaterDamageFactor(
                         ModEnchantments.repeaterCrossbowLevel(level, weapon)));
         ball.setWeight(weight);

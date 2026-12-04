@@ -492,7 +492,7 @@ public final class BallMobAI {
             return BLAZE_PICKUP_CHANCE;
         }
         // ↓ 只有走到这里才是【A 区 · 通用规则】—— 改动只影响普通怪
-        return PICKUP_CHANCE * PICKUP_TRY_INTERVAL;
+        return Config.mobPickupChance() * Config.mobPickupTryInterval();
     }
 
     // ===== 怪物投掷的「抛物线抬升」 =====
@@ -861,7 +861,7 @@ public final class BallMobAI {
                     center.y + BLAZE_PICKUP_Y / 2.0D,
                     center.z + BLAZE_PICKUP_XZ / 2.0D);
         } else {
-            pickupBox = mob.getBoundingBox().inflate(PICKUP_RADIUS);
+            pickupBox = mob.getBoundingBox().inflate(Config.mobPickupRadius());
         }
         for (Entity e : mob.level().getEntitiesOfClass(Entity.class, pickupBox)) {
             if (e instanceof BallProjectile ball && ball.isAlive()) {
@@ -908,7 +908,7 @@ public final class BallMobAI {
 
         // ② 近处没有 → 每 10 刻才扫一次大范围，决定要不要走过去。
         //    这一步只是「找目标」，慢一点无所谓，没必要逐刻遍历实体列表。
-        if (mob.tickCount % SEEK_SCAN_INTERVAL != 0) {
+        if (mob.tickCount % Config.mobSeekScanInterval() != 0) {
             return;
         }
 
@@ -932,17 +932,17 @@ public final class BallMobAI {
         }
         double distanceToTarget = mob.distanceTo(combatTarget);
 
-        List<BallProjectile> far = findBalls(mob, SEEK_RADIUS);
+        List<BallProjectile> far = findBalls(mob, Config.mobSeekRadius());
         if (!far.isEmpty()) {
             BallProjectile candidate = far.get(0);
             if (mob.distanceTo(candidate) < distanceToTarget / 2.0D) {
-                mob.getNavigation().moveTo(candidate, SEEK_SPEED);
+                mob.getNavigation().moveTo(candidate, Config.mobSeekSpeed());
             }
             return;
         }
-        ItemEntity droppedFar = findDroppedBall(mob, SEEK_RADIUS);
+        ItemEntity droppedFar = findDroppedBall(mob, Config.mobSeekRadius());
         if (droppedFar != null && mob.distanceTo(droppedFar) < distanceToTarget / 2.0D) {
-            mob.getNavigation().moveTo(droppedFar, SEEK_SPEED);
+            mob.getNavigation().moveTo(droppedFar, Config.mobSeekSpeed());
         }
     }
 
@@ -1209,14 +1209,14 @@ public final class BallMobAI {
         //    刚开服那几刻实体还没全加载，`level.getAllEntities()` 会**吐出 null**，
         //    直接调 `e.entityTags()` 就是
         //    `NullPointerException: ... because "e" is null` → **整个 tick 循环崩掉**。
-        if (event.getServer().getTickCount() < DISPLAY_SWEEP_DELAY_TICKS) {
+        if (event.getServer().getTickCount() < Config.displaySweepDelayTicks()) {
             return;
         }
 
         boolean sweepAll = !displaySweptOnce;
         if (sweepAll) {
             displaySweptOnce = true;
-        } else if (event.getServer().getTickCount() % DISPLAY_SWEEP_INTERVAL != 0L) {
+        } else if (event.getServer().getTickCount() % Config.displaySweepInterval() != 0L) {
             return;   // 平时每 200 刻才做一次「宿主校验」
         }
 
@@ -1497,7 +1497,7 @@ public final class BallMobAI {
 
         // 掠夺者：按概率改用球作弹药（它们本来会射箭，标记后由下方事件替换）
         if (mob instanceof Pillager) {
-            if (random.nextFloat() < PILLAGER_AMMO_CHANCE) {
+            if (random.nextFloat() < Config.pillagerAmmoChance()) {
                 mob.setData(ModAttachments.BALL_AMMO_MOB.get(), true);
             }
             return;
@@ -1527,7 +1527,7 @@ public final class BallMobAI {
         if (!(mob instanceof Enemy) || !canUseBalls(mob) || !mob.getMainHandItem().isEmpty()) {
             return;
         }
-        if (random.nextFloat() >= CARRY_CHANCE) {
+        if (random.nextFloat() >= Config.mobCarryChance()) {
             return;
         }
         ItemStack ball = randomBallFor(mob, random);
@@ -1648,7 +1648,7 @@ public final class BallMobAI {
         if (mob instanceof Blaze blaze) {
             // 判「要不要继续捡」看的是**球袋**，不是主手 —— 球袋没满就一直捡
             boolean hasRoom = blazeBag(blaze).size() < BLAZE_MAX_BALLS;
-            if (hasRoom && mob.tickCount % PICKUP_TRY_INTERVAL == 0) {
+            if (hasRoom && mob.tickCount % Config.mobPickupTryInterval() == 0) {
                 tryPickUpBall(mob);
             }
             // 球袋里还有球 → 走齐射（哪怕主手是空的：投掷时会把球临时放进主手）
@@ -1677,7 +1677,7 @@ public final class BallMobAI {
             //
             //    节流成 2 刻一次，同时把拾取概率翻倍（`PICKUP_CHANCE * 2`），
             //    **实际期望不变**，但查询次数减半。
-            if (mob.tickCount % PICKUP_TRY_INTERVAL == 0) {
+            if (mob.tickCount % Config.mobPickupTryInterval() == 0) {
                 tryPickUpBall(mob);
             }
             return;
@@ -2050,7 +2050,7 @@ public final class BallMobAI {
             // ⚠️ 节流到每 2 刻 —— `getEntitiesOfClass` 会**遍历世界的实体列表**，
             //    而俯冲中的幻翼每刻都会走到这里。与「拾取」那条同一套理由
             //    （作者 2026-10-09 反馈过：4 个球就开始卡）。俯冲只持续几秒，2 刻的粒度够用。
-            if (phantom.tickCount % PICKUP_TRY_INTERVAL != 0) {
+            if (phantom.tickCount % Config.mobPickupTryInterval() != 0) {
                 return;
             }
             Entity found = findBallNear(phantom, target);

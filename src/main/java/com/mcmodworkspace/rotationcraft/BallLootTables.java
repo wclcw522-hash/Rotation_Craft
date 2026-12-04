@@ -128,38 +128,38 @@ public final class BallLootTables {
             final float ironProb = followItemChance(event, "minecraft:iron_ingot");
             if (ironProb > 0.0F) {
                 addBallPool(event, "iron", ModItems.IRON_BALL.get(),
-                        ironProb * FOLLOW_RATIO, 1, 2, IRON_TRIES, null);
+                        ironProb * Config.lootFollowRatio(), 1, 2, Config.lootIronTries(), null);
             }
 
             // ② 钻石球：跟随该箱钻石概率的 30%，1 个，试 3 次
             final float diamondProb = followItemChance(event, "minecraft:diamond");
             if (diamondProb > 0.0F) {
                 addBallPool(event, "diamond", ModItems.DIAMOND_BALL.get(),
-                        diamondProb * FOLLOW_RATIO, 1, 1, DIAMOND_TRIES, null);
+                        diamondProb * Config.lootFollowRatio(), 1, 1, Config.lootDiamondTries(), null);
             }
 
             // ③ 青金石球：该箱本来会出青金石，概率固定 10%，1–2 个，试 2 次
             if (followItemChance(event, "minecraft:lapis_lazuli") > 0.0F) {
                 addBallPool(event, "lapis", ModItems.LAPIS_BALL.get(),
-                        LAPIS_CHANCE, 1, 2, LAPIS_TRIES, null);
+                        Config.lootLapisChance(), 1, 2, Config.lootLapisTries(), null);
             }
 
             // ④ 金球：猪灵堡垒的箱子（20%），1–2 个，试 3 次
             if (path.contains("bastion_")) {
                 addBallPool(event, "gold", ModItems.GOLD_BALL.get(),
-                        GOLD_CHANCE, 1, 2, GOLD_TRIES, null);
+                        Config.lootGoldChance(), 1, 2, Config.lootGoldTries(), null);
             }
 
             // ⑤ 潮汐球：藏宝图对应的箱子（30%），代替海洋之心 ⇒ 数量 1、试 1 次
             if (path.endsWith("buried_treasure")) {
                 addBallPool(event, "tidal", ModItems.TIDAL_BALL.get(),
-                        TIDAL_CHANCE, 1, 1, 1, null);
+                        Config.lootTidalChance(), 1, 1, 1, null);
             }
 
             // ⑥ 回响球：远古城市的箱子（2%），1–2 个，试 2 次
             if (path.contains("ancient_city")) {
                 addBallPool(event, "echo", ModItems.ECHO_BALL.get(),
-                        ECHO_CHANCE, 1, 2, ECHO_TRIES, null);
+                        Config.lootEchoChance(), 1, 2, Config.lootEchoTries(), null);
             }
 
             // ⑦ 紫水晶球：y < 30 的**箱子**（20%），1–4 个，试 3 次
@@ -169,7 +169,7 @@ public final class BallLootTables {
             //    但池子白加一遍，日志也会刷屏。原作者说的是「箱子」，就只对 chests/ 下的表生效。
             if (path.startsWith("chests/")) {
                 addBallPool(event, "amethyst", ModItems.AMETHYST_BALL.get(),
-                        AMETHYST_CHANCE, 1, 2, AMETHYST_TRIES, YBelowCondition.yBelow(AMETHYST_MAX_Y));
+                        Config.lootAmethystChance(), 1, 2, Config.lootAmethystTries(), YBelowCondition.yBelow(Config.lootAmethystMaxY()));
             }
         } catch (Throwable ignored) {
             // 见方法注释：宁可这条规则不加，也不能让战利品加载失败

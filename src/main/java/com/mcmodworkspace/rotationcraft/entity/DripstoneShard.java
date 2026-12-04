@@ -1,5 +1,7 @@
 package com.mcmodworkspace.rotationcraft.entity;
 
+import com.mcmodworkspace.rotationcraft.Config;
+
 import com.mcmodworkspace.rotationcraft.BallDamageTypes;
 import com.mcmodworkspace.rotationcraft.ModEntities;
 import net.minecraft.server.level.ServerLevel;
@@ -121,7 +123,7 @@ public class DripstoneShard extends ThrowableItemProjectile {
                 : this.damageSources().thrown(this, this.getOwner());
 
         if (!(entity instanceof LivingEntity living)) {
-            entity.hurtServer(serverLevel, source, BASE_DAMAGE);
+            entity.hurtServer(serverLevel, source, Config.dripstoneBaseDamage());
             return;
         }
 
@@ -146,11 +148,11 @@ public class DripstoneShard extends ThrowableItemProjectile {
         if (living.invulnerableTime > 0) {
             int saved = living.invulnerableTime;
             living.invulnerableTime = 0;
-            if (!living.hurtServer(serverLevel, source, BASE_DAMAGE)) {
+            if (!living.hurtServer(serverLevel, source, Config.dripstoneBaseDamage())) {
                 living.invulnerableTime = saved;   // 没打中 → 原样还回去
             }
         } else {
-            living.hurtServer(serverLevel, source, BASE_DAMAGE);   // 本来就没无敌 → 不碰
+            living.hurtServer(serverLevel, source, Config.dripstoneBaseDamage());   // 本来就没无敌 → 不碰
         }
     }
 

@@ -68,11 +68,11 @@ public final class BallPickupHandler {
         if (!BallAmmo.isBall(tossed)) {
             return;
         }
-        long until = event.getPlayer().level().getGameTime() + DROP_LOCK_TICKS;
+        long until = event.getPlayer().level().getGameTime() + Config.dropLockTicks();
         DROP_LOCK.put(event.getPlayer().getUUID(), until);
         // 顺带把原版那 40 刻的拾取延迟也拉到同一时长 —— 双保险，
         // 免得本模组没拦到的路径（别的 mod、漏斗等）又把它吸走。
-        event.getEntity().setPickUpDelay(DROP_LOCK_TICKS);
+        event.getEntity().setPickUpDelay(Config.dropLockTicks());
 
     }
 

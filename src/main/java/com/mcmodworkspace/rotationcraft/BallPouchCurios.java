@@ -109,12 +109,12 @@ public final class BallPouchCurios {
      */
     public static void autoCollect(LivingEntity wearer, ItemStack pouch) {
         // 限流：每 10 刻扫一次足够，逐刻遍历实体列表没必要
-        if (wearer.tickCount % COLLECT_INTERVAL_TICKS != 0) {
+        if (wearer.tickCount % Config.pouchCollectIntervalTicks() != 0) {
             return;
         }
         List<BallProjectile> balls = wearer.level().getEntitiesOfClass(
                 BallProjectile.class,
-                wearer.getBoundingBox().inflate(COLLECT_RADIUS),
+                wearer.getBoundingBox().inflate(Config.pouchCollectRadius()),
                 // ⚠️ **锤头不能被自动收进袋子**（作者 2026-11-01 明确：锤头不能被收进任何容器）。
                 //    它继承了 BallProjectile 以复用物理与词条，所以这个按类型的查询收得下它 ——
                 //    必须在过滤条件里挡出去。同理见 BallMobAI 的接球/捡球两处。

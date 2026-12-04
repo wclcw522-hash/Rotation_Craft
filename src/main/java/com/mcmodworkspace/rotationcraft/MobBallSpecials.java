@@ -69,8 +69,8 @@ public final class MobBallSpecials {
         // 缓慢 IV（5 秒）
         target.addEffect(new MobEffectInstance(
                 MobEffects.SLOWNESS,
-                SPIDER_EFFECT_TICKS,
-                SPIDER_SLOW_AMPLIFIER,
+                Config.spiderEffectTicks(),
+                Config.spiderSlowAmplifier(),
                 false,   // ambient
                 true     // visible —— 要有粒子，玩家得看得出是中招了
         ), spider);
@@ -79,8 +79,8 @@ public final class MobBallSpecials {
         if (spider instanceof CaveSpider) {
             target.addEffect(new MobEffectInstance(
                     MobEffects.POISON,
-                    SPIDER_EFFECT_TICKS,
-                    CAVE_SPIDER_POISON_AMPLIFIER,
+                    Config.spiderEffectTicks(),
+                    Config.caveSpiderPoisonAmplifier(),
                     false,
                     true
             ), spider);

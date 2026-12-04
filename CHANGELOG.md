@@ -5,6 +5,99 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.24 —— 删掉 5 个不该做成配置的项
+
+作者 2026-12-04：「把这五个配置项删掉就行，这种东西不用配置」
+
+1.2.2.23 里挂上了 222 项，其中 5 项（`baseLaunchSpeed` / `launchSpeedScale` /
+`defaultBounce` / `defaultChargeLevels` / `defaultRarity`）因为被
+`BallBehavior.DEFAULT`（`static final`，类加载时构造，那时配置还没加载）使用而接不上线 ——
+留在 toml 里等于「调了没反应」。
+
+**这五项本质上是「球的默认基线属性」，不是玩家会想调的东西**，所以直接删掉，不做懒加载改造。
+
+| 项 | 原本是什么 |
+|---|---|
+| `baseLaunchSpeed` | 【初速度】基准值：雪球 = 10，重量每比基准（4）重 1 点就减 1 |
+| `launchSpeedScale` | 初速度数值 → 实际射速的换算系数（10 × 0.15 = 1.5 = 原版雪球） |
+| `defaultBounce` | 坚固球默认弹射等级（6 → 每次反弹衰减到 60%） |
+| `defaultChargeLevels` | 默认可蓄力等级 |
+| `defaultRarity` | 默认稀有度权重（越小越常见） |
+
+而且大多数球都在 `override(...)` 里显式指定了弹射 / 蓄力 / 稀有度 ——
+这五个默认值只影响「没写 override 的球」，影响面本来就很小。
+
+**结果**：`Config.java` 减少 20 行（字段声明 5 + 定义块 10 + 取值方法 5），
+配置项从 **222 → 217**，其余分组与默认值不变。
+
+**验证**：编译 `BUILD SUCCESSFUL`；删掉旧 toml 后启动，
+重新生成的 `rotation_craft-common.toml` 为 **21.5 KB / 217 项**，五个键全部消失；
+`[旋转工艺] Rotation_Craft 1.2.2.24` 正常加载，无崩溃；验证后已关闭 MC 与 cmd。
+## 1.2.2.23 —— 配置系统（ModConfigSpec）
+
+作者 2026-12-04：「创建一个 ModConfigSpec 文件并把所有的可设置项都挂载进去」
+
+### 做了什么
+
+新建 `Config.java`：`static final ModConfigSpec SPEC` + 11 个分段、**222 个可调项**，
+在 `RotationCraft` 的构造器里通过
+`modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC)` 注册。
+
+生成的文件：`config/rotation_craft-common.toml`（22 KB）。
+
+| 分段 | 内容 |
+|---|---|
+| `ball` | 堆叠、球上限、静止寿命、投掷速度、弹射/蓄力/稀有度、融化/熔融/引雷阈值、破坏王、点金、滚动手感、重量系统 |
+| `traits` | 【智慧】【滚雪球】【尖啸】【招蜂引蝶】【敛财】【滋养】【封印】【尖刺】【导电】【金光闪闪】 |
+| `mob` | 通用怪的携带/捡球/接球/蓄力概率、掠夺者、烈焰人、幻翼、苦力怕、嘎枝、瞄准补偿、图标清扫 |
+| `dog` | 捡球与拦截的全套参数 |
+| `flail` | 绳长、蓄力半径/高度/周期、回收速度、锤头寿命 |
+| `crossbow` | 弩基础速度、弹药伤害倍率、末影珍珠弹药 |
+| `heat` | 烫伤/上限/熔化阈值/衰减、感应半径、磁吸、透镜 |
+| `loot` | 各球的尝试次数与概率 |
+| `effect` | 不朽、敛财、熔融烧伤、电击、蜜蜂、蜘蛛 |
+| `enchant` | 射程、连发、快速装填、空气动力 |
+| `misc` | 铁砧、收纳袋、球堆、【引雷】、【脉冲】、滴水石 |
+
+**选择标准**：只暴露「玩家/整合包作者会想调」的玩法数值。
+位掩码、UI 布局、渲染几何、缓存容量、算法内部的 epsilon 一律不进 —— 那些改了只会崩。
+
+### ⚠️ 默认值与原先硬编码的常量完全一致
+
+不填任何东西时手感一点不变 —— 这一条是硬要求，逐项对照过。
+
+### 接线情况（诚实交代）
+
+**已接入代码**（25 个文件、约 130 处引用改成读 `Config.xxx()`）：
+
+`
+BallPhysicsCore / BallSnowballRoller / BallMobAI / DogBallBehavior / FlailItem /
+BallAmmo / entity.BallEnderpearl / BallHeatHandler / BallClusterContents /
+BallPouchContents / BallPickupHandler / BallLootTables / BallAnvilHandler /
+ProspectingHeatData / BallPouchCurios / MoneyEffect / BallThunder /
+RedstonePulse / ModEnchantments / MobBallSpecials / BallProspecting /
+BallConduction / BallExtraTraits / entity.DripstoneShard / entity.SummonedBee
+`
+
+**暂未接线**（配置项存在、改了暂时不生效，共 5 项）：
+
+| 项 | 原因 |
+|---|---|
+| `baseLaunchSpeed` / `launchSpeedScale` / `defaultBounce` / `defaultChargeLevels` / `defaultRarity` | 它们被 `BallBehavior.DEFAULT` 使用，而 `DEFAULT` 是 `static final`，**在类加载时构造 —— 那时配置还没加载**。要接得先把 `DEFAULT` 改成懒加载 + `init()` 时构造，涉及全部 `DEFAULT.withXxx()` 调用点，风险高，本轮不动 |
+
+> `MoltenBurnEffect.MAX_AMPLIFIER` / `ARMOR_PER_LEVEL` 与 `ImmortalEffect.REWARD_TICKS`
+> 的常量目前只出现在注释的 `{@link}` 或 `static final` 初始化里，真实消费点在别处 ——
+> 这两处的配置项同样待接线。
+
+### 为什么用 COMMON 而不是 SERVER
+
+`SERVER` 配置在客户端要等连上服务端才有值，早期读会抛「配置尚未加载」。
+这些项全是玩法数值，判定都在服务端跑，客户端读到不同值不影响结果 ——
+用 `COMMON` 两端加载同一份文件，永远不会抛。
+
+**验证**：编译 `BUILD SUCCESSFUL`；启动无崩溃、无配置错误；
+`rotation_craft-common.toml` 正常生成（22 KB / 222 项 / 11 段）；
+`[旋转工艺] Rotation_Craft 1.2.2.23` 正常加载；验证后已关闭 MC 与 cmd。
 ## 1.2.2.22 —— 修正【引雷 x】目标优先级与【导电】生效球判定（2026-12-04）
 
 ### 本版改的

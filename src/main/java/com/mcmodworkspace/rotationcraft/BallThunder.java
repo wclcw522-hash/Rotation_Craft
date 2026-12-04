@@ -133,7 +133,7 @@ public final class BallThunder {
     public static void release(ServerLevel level, BallPhysicsCore source, boolean truePhysical) {
         // 【引雷120】触发概率（当前 100% 必触发；以后调这个常量即可）
         RandomSource random = level.getRandom();
-        int boltCount = MIN_BOLTS + random.nextInt(MAX_BOLTS - MIN_BOLTS + 1);
+        int boltCount = Config.thunderMinBolts() + random.nextInt(Config.thunderMaxBolts() - Config.thunderMinBolts() + 1);
 
         List<Candidate> candidates = collect(level, source);
         Vec3 origin = source.position();
@@ -210,14 +210,14 @@ public final class BallThunder {
             //
             //    这样一改，「每道不超过 20」也天然成立（60/4 = 15、60/9 ≈ 6.67），
             //    MAX_PER_BRANCH 只是把它写成一条显式约束。
-            float per = Math.min(MAX_PER_BRANCH, TOTAL_DAMAGE / boltCount);
-            if (per < MIN_PER_BRANCH) {
-                per = MIN_PER_BRANCH;   // 防御性兜底：别掉进原版「小于 1 直接忽略」的区间
+            float per = Math.min(Config.thunderMaxPerBranch(), Config.thunderTotalDamage() / boltCount);
+            if (per < Config.thunderMinPerBranch()) {
+                per = Config.thunderMinPerBranch();   // 防御性兜底：别掉进原版「小于 1 直接忽略」的区间
             }
             Entity owner = source.getOwner();
             for (LivingEntity victim : victims) {
                 // 玩家减伤 80%（作者 2026-10-14 指定）；怪物照常挨满
-                float dealt = victim instanceof Player ? per * PLAYER_DAMAGE_FACTOR : per;
+                float dealt = victim instanceof Player ? per * Config.thunderPlayerDamageFactor() : per;
                 // 【穿甲】联动：源球带【穿甲】时，雷击伤害也走「真实物理伤害」
                 victim.hurtServer(level, truePhysical
                         ? BallDamageTypes.truePhysical(level, null, owner)
@@ -245,7 +245,7 @@ public final class BallThunder {
     /** 扫一遍周围，把所有候选连同分值收好 */
     private static List<Candidate> collect(ServerLevel level, BallPhysicsCore source) {
         List<Candidate> out = new ArrayList<>();
-        AABB box = source.getBoundingBox().inflate(RADIUS);
+        AABB box = source.getBoundingBox().inflate(Config.thunderRadius());
         Entity owner = source.getOwner();
 
         // ① 所有实体 —— 作者指定「只中一次」的粒度是**所有实体**，

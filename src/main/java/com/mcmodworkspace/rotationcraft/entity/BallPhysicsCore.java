@@ -1,5 +1,7 @@
 package com.mcmodworkspace.rotationcraft.entity;
 
+import com.mcmodworkspace.rotationcraft.Config;
+
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.EntityDimensions;
@@ -884,7 +886,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
 
     /** 刷新吸引窗口 —— 由碰撞触发 */
     public void refreshGoldLureWindow() {
-        this.goldLureUntilTick = this.level().getGameTime() + GOLD_LURE_WINDOW_TICKS;
+        this.goldLureUntilTick = this.level().getGameTime() + Config.goldLureWindowTicks();
     }
     public BallPhysicsCore(EntityType<? extends BallPhysicsCore> type, Level level) {
         super(type, level);
@@ -1266,7 +1268,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             this.setNoGravity(true);
             // 速度 ×3 —— 作者 2026-10-16 明确：**每次重新入水都要再乘一遍**，这是设计不是 bug。
             // （我上一版擅自改成「每趟只乘一次」，被作者纠正，已撤回。）
-            this.setDeltaMovement(this.getDeltaMovement().scale(TIDAL_SPEED_MULTIPLIER));
+            this.setDeltaMovement(this.getDeltaMovement().scale(Config.tidalSpeedMultiplier()));
             // 潮涌期间的速度上限 = 这一刻的速度（防止预乘与真实衰减不同步时凭空加速，见字段注释）
             this.tidalSpeedCap = this.getDeltaMovement().length();
             if (this.level() instanceof ServerLevel surgeLevel) {
@@ -1293,7 +1295,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         //    位移不受影响：applyInertia() 是在算新位置**之前**乘的，
         //    所以位置用的仍然是抵消后的正确速度。
         if (this.tidalSurgeActive) {
-            this.setDeltaMovement(this.getDeltaMovement().scale(1.0F / WATER_INERTIA));
+            this.setDeltaMovement(this.getDeltaMovement().scale(1.0F / Config.waterInertia()));
 
             // 限速兜底（作者 2026-10-16 报的「像被水反弹了一样」）：
             // 上面那次预乘抵消的是「水里 0.8 的衰减」，但 super.tick() 里究竟用哪个衰减系数，
@@ -1525,7 +1527,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
                         .stream()
                         .filter(b -> !(b instanceof FlailHeadEntity))
                         .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
-        int overflow = all.size() - BALL_CAP;
+        int overflow = all.size() - Config.ballCap();
         if (overflow <= 0) {
             return;
         }
@@ -1534,7 +1536,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             all.get(i).discard();
         }
         RotationCraft.LOGGER.debug("[ball] 实体上限 {}：本维度有 {} 颗，清掉最旧的 {} 颗",
-                BALL_CAP, all.size(), overflow);
+                Config.ballCap(), all.size(), overflow);
     }
 
     /** 【尖啸】是否已经炸过 —— 一只球只炸一次（回收后再放出不该重复触发） */
@@ -1933,7 +1935,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             }
             if (!this.isSettled() && this.wisdomUsesLeft > 0) {
                 if (this.wisdomRelockCooldown-- <= 0) {
-                    this.wisdomRelockCooldown = WISDOM_RELOCK_INTERVAL;
+                    this.wisdomRelockCooldown = Config.wisdomRelockInterval();
                     // 比对尝试前后的剩余次数就知道这一轮有没有锁到（tryWisdomLock 是 void）
                     this.wisdomLockedThisRound = false;
                     this.tryWisdomLock();
@@ -1949,7 +1951,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
                         //    这个计数现在的唯一用途是给「要不要放它回家」当判据
                         //    （见 homingToOwner0）—— 空追够久就把球收回来，
                         //    但**追踪能力仍然完好**，下次再遇到目标照样锁定。
-                        this.wisdomNoTargetTicks += WISDOM_RELOCK_INTERVAL;
+                        this.wisdomNoTargetTicks += Config.wisdomRelockInterval();
                     }
                 }
             }
@@ -1973,11 +1975,11 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             //      超过就当作放弃，走下面的恢复重力分支，球自然掉下来。
             //      这比 RETURN_GIVE_UP_TICKS（600 刻）更早，保证「必中」也不会无限期悬空。
             boolean glowChasing = this.wisdomTargetGlowing
-                    && this.wisdomGlowChaseTicks < WISDOM_GLOW_CHASE_MAX_TICKS;
+                    && this.wisdomGlowChaseTicks < Config.wisdomGlowChaseMaxTicks();
             if (this.wisdomTargetGlowing) {
                 this.wisdomGlowChaseTicks++;
             }
-            boolean stillHunting = glowChasing || this.wisdomNoTargetTicks < WISDOM_GIVEUP_TICKS;
+            boolean stillHunting = glowChasing || this.wisdomNoTargetTicks < Config.wisdomGiveUpTicks();
             if (tracked && this.wisdomUsesLeft > 0 && stillHunting) {
                 if (!this.isNoGravity()) {
                     this.setNoGravity(true);
@@ -2200,7 +2202,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             if (!this.hasSupportBelow()) {
                 this.setSettled(false);
                 this.settledTicks = 0;
-            } else if (++this.settledTicks >= SETTLED_LIFETIME_TICKS) {
+            } else if (++this.settledTicks >= Config.settledLifetimeTicks()) {
                 // 停够 2 分钟没人来捡就自动消失。
                 // 捡球由怪物那边负责（见 BallMobAI#tryPickUpBall：1.5 格 / 每 2 刻一次 / 4%）。
                 this.discard();
@@ -3654,8 +3656,8 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             return null;
         }
         LivingEntity best = null;
-        double bestDistance = WISDOM_RADIUS;
-        AABB box = new AABB(point, point).inflate(WISDOM_RADIUS);
+        double bestDistance = Config.wisdomRadius();
+        AABB box = new AABB(point, point).inflate(Config.wisdomRadius());
         for (LivingEntity candidate : steerLevel.getEntitiesOfClass(LivingEntity.class, box)) {
             if (candidate == this.getOwner() || candidate == this.getVehicle()) {
                 continue;
@@ -3666,7 +3668,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             double distance = point.distanceTo(candidate.position());
             // 发光加权（同 tryWisdomLock，作者 2026-11-27）
             if (candidate.hasGlowingTag()) {
-                distance *= WISDOM_GLOW_WEIGHT;
+                distance *= Config.wisdomGlowWeight();
             }
             if (distance < bestDistance) {
                 bestDistance = distance;
@@ -3852,13 +3854,13 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         }
 
         LivingEntity best = null;
-        double bestDistance = WISDOM_RADIUS;
+        double bestDistance = Config.wisdomRadius();
         // AABB 只是粗筛（立方体）。真正的「10 格内」由下面那句
         // `distance < bestDistance` 保证 —— bestDistance 的初值就是 WISDOM_RADIUS，
         // 所以超出半径的候选即使进了循环也选不中。这里保持原写法，
         // 只是把这条隐含约束写在注释里，免得以后有人以为它是立方体范围。
-        AABB box = this.getBoundingBox().inflate(WISDOM_RADIUS);
-        double wisdomRangeSqr = WISDOM_RADIUS * WISDOM_RADIUS;
+        AABB box = this.getBoundingBox().inflate(Config.wisdomRadius());
+        double wisdomRangeSqr = Config.wisdomRadius() * Config.wisdomRadius();
 
         for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class, box)) {
             if (candidate == this.getOwner() || candidate == this.getVehicle()) {
@@ -3882,7 +3884,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             // 做法是把它的**有效距离打折** —— 仍然按距离排序，但发光者在同等距离下更优先，
             // 远一些也可能压过不发光的近目标。不写成「绝对优先」是因为作者要的是权重、不是硬门槛。
             if (candidate.hasGlowingTag()) {
-                distance *= WISDOM_GLOW_WEIGHT;
+                distance *= Config.wisdomGlowWeight();
             }
             if (distance < bestDistance) {
                 bestDistance = distance;
@@ -4002,7 +4004,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             this.wisdomUsesLeft--;
         }
         // 命中后设一段宽限期：这期间不做静止判定，免得被按在地上滑行
-        this.wisdomHitGrace = WISDOM_HIT_GRACE_TICKS;
+        this.wisdomHitGrace = Config.wisdomHitGraceTicks();
 
         // 【智慧】成就：首次触发锁定 —— 记在**投掷者**头上（怪物扔的不算，
         // 它没有成就页；作者给出的文案也是给玩家看的）
@@ -4441,7 +4443,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         if (!this.homingBack
                 && this.wisdomStillTracking()
                 && !this.isSettled()
-                && this.wisdomNoTargetTicks < WISDOM_GIVEUP_TICKS) {
+                && this.wisdomNoTargetTicks < Config.wisdomGiveUpTicks()) {
             return false;
         }
 

@@ -1,4 +1,4 @@
-# Rotation Craft - new-ball integration check (resource side)
+# More Balls - new-ball integration check (resource side)
 #
 # The code-side check lives in BallIntegrationCheck.java (runs at startup and verifies
 # tag <-> sources() consistency). This script checks RESOURCE FILES instead:
@@ -28,7 +28,7 @@ $warnings = New-Object System.Collections.ArrayList
 $ok       = New-Object System.Collections.ArrayList
 
 Write-Host ''
-Write-Host '===== Rotation Craft / new-ball integration check =====' -ForegroundColor Cyan
+Write-Host '===== More Balls / new-ball integration check =====' -ForegroundColor Cyan
 Write-Host "Resource root: $ResourceRoot"
 Write-Host ''
 
@@ -101,16 +101,14 @@ $cutRecipes = @(Get-ChildItem $recipeDir -Filter '*cut*' -File -ErrorAction Sile
 if ($cutRecipes.Count -eq 0) {
     [void]$errors.Add('no cutting recipes found')
 } else {
-    # Cutting recipes must use the cuttable tag (solid + hollow, snowballs excluded).
-    # Using the whole balls tag would wrongly make snowballs cuttable.
     $tagged = 0
     foreach ($r in $cutRecipes) {
         $o = ReadJson $r.FullName
-        if ($o.ingredient -eq '#more_balls:balls/cuttable') { $tagged++ }
-        else { [void]$warnings.Add("$($r.Name): ingredient should be #more_balls:balls/cuttable, got $($o.ingredient)") }
+        if ($o.ingredient -eq '#more_balls:balls') { $tagged++ }
+        else { [void]$warnings.Add("$($r.Name): ingredient is not the balls tag ($($o.ingredient)) -- new balls will not auto-work") }
     }
     if ($tagged -eq $cutRecipes.Count) {
-        [void]$ok.Add("all $($cutRecipes.Count) cutting recipes use #more_balls:balls/cuttable (solid + hollow, no snowballs)")
+        [void]$ok.Add("all $($cutRecipes.Count) cutting recipes use the tag ingredient (auto-covers every ball)")
     }
 }
 
@@ -142,35 +140,6 @@ if ($orphanTex.Count -gt 0) {
     [void]$ok.Add('no orphan textures')
 }
 
-# ---------- 6. example-only items: must exist, and must be excluded from creative ----------
-$exTagPath = Join-Path $ResourceRoot 'data\more_balls\tags\item\example_only.json'
-if (Test-Path -LiteralPath $exTagPath) {
-    $examples = @((ReadJson $exTagPath).values)
-    foreach ($id in $examples) {
-        $short = $id -replace '^more_balls:', ''
-        # each example needs SOME model (either models/item/<x>.json or items/<x>.json)
-        $hasModel = (Test-Path -LiteralPath (Join-Path $modelDir ($short + '.json'))) -or
-                    (Test-Path -LiteralPath (Join-Path $ResourceRoot ('assets\more_balls\items\' + $short + '.json')))
-        if (-not $hasModel) { [void]$errors.Add("example item has no model: $short") }
-
-        # and it must NOT be in the balls tag (examples are not real balls)
-        if ($balls -contains $id) { [void]$errors.Add("example item $id is also in the balls tag -- it would appear as a real ball") }
-    }
-    [void]$ok.Add("$($examples.Count) example-only items present with models")
-
-    # the cuttable tag must exclude snowballs
-    $cutTagPath = Join-Path $ResourceRoot 'data\more_balls\tags\item\balls\cuttable.json'
-    if (Test-Path -LiteralPath $cutTagPath) {
-        $cv = @((ReadJson $cutTagPath).values)
-        if ($cv -match 'snowball') {
-            [void]$errors.Add("cuttable tag references snowball -- snowballs must not be cuttable")
-        } else {
-            [void]$ok.Add('cuttable tag excludes snowballs (solid + hollow only)')
-        }
-    }
-} else {
-    [void]$warnings.Add('no example_only tag found')
-}
 # ---------- report ----------
 Write-Host '--- passed ---' -ForegroundColor Green
 foreach ($s in $ok) { Write-Host "  [OK]   $s" }

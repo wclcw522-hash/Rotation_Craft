@@ -62,7 +62,7 @@ public final class BallAnvilHandler {
         int leftNow = Math.min(BallItem.remainingToughness(left, max), max);
         int rightNow = Math.min(BallItem.remainingToughness(right, max), max);
 
-        int bonus = Math.max(1, (int) Math.ceil(max * REPAIR_BONUS_RATIO));
+        int bonus = Math.max(1, (int) Math.ceil(max * Config.anvilRepairBonusRatio()));
         int repaired = Math.min(max, leftNow + rightNow + bonus);
         if (repaired <= leftNow) {
             return;
@@ -79,7 +79,7 @@ public final class BallAnvilHandler {
         event.setOutput(out);
         event.setMaterialCost(1);
         event.setXpCost(Math.max(1,
-                (int) Math.ceil((repaired - leftNow) / (double) max * MAX_REPAIR_COST)) + renameCost);
+                (int) Math.ceil((repaired - leftNow) / (double) max * Config.anvilMaxRepairCost())) + renameCost);
     }
 
     /** 是不是球（普通球或组合球都算） */

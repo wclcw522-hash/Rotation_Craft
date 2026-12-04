@@ -343,7 +343,7 @@ public final class BallProspecting {
     public static ScanResult scan(ServerLevel level, Vec3 center) {
         BlockPos base = BlockPos.containing(center);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        double pullSqr = (double) PULL_RADIUS * PULL_RADIUS;
+        double pullSqr = (double) Config.prospectPullRadius() * Config.prospectPullRadius();
 
         int metal = 0;
         List<BlockPos> ores = new ArrayList<>();
@@ -353,7 +353,7 @@ public final class BallProspecting {
         //    原来是三层循环把整个立方体扫一遍再逐个 continue —— 立方体 3375 格，
         //    而球只占 1419 格，**一半以上是白读的**。
         //    改成「按半径收窄 dy/dz 的上界」，白读的部分根本不进循环。
-        int r = PULL_RADIUS;
+        int r = Config.prospectPullRadius();
         int rSqr = r * r;
         for (int dx = -r; dx <= r; dx++) {
             int dyMax = (int) Math.sqrt(rSqr - dx * dx);
@@ -1034,7 +1034,7 @@ public final class BallProspecting {
                                                           List<BlockPos> ores,
                                                           List<? extends LivingEntity> entities) {
         MagnetTarget best = null;
-        double pullSqr = (double) PULL_RADIUS * PULL_RADIUS;
+        double pullSqr = (double) Config.prospectPullRadius() * Config.prospectPullRadius();
 
         for (BlockPos ore : ores) {
             if (ore.distToCenterSqr(center) > pullSqr || !level.isLoaded(ore)) {

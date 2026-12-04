@@ -294,7 +294,7 @@ public final class ModEnchantments {
         }
         int clamped = Math.min(enchantLevel, REPEATER_MAX_LEVEL);
         float penalty = 1.0F - vanilla;
-        float left = penalty * (1.0F - REPEATER_PENALTY_PER_LEVEL * clamped);
+        float left = penalty * (1.0F - Config.enchRepeaterPenaltyPerLevel() * clamped);
         return Math.min(1.0F, 1.0F - left);
     }
 
@@ -308,7 +308,7 @@ public final class ModEnchantments {
     /** 【诸葛连弩】等级 → 装填时间倍率（1 − 0.15L）；无附魔时为 1.0 */
     public static float repeaterChargeFactor(int enchantLevel) {
         int clamped = Math.max(0, Math.min(enchantLevel, REPEATER_MAX_LEVEL));
-        return 1.0F - REPEATER_CHARGE_PER_LEVEL * clamped;
+        return 1.0F - Config.enchRepeaterChargePerLevel() * clamped;
     }
 
     /** 【诸葛连弩】每级削减的**最终伤害**比例（作者 2026-10-12 指定：10%） */
@@ -323,7 +323,7 @@ public final class ModEnchantments {
      */
     public static float repeaterDamageFactor(int enchantLevel) {
         int clamped = Math.max(0, Math.min(enchantLevel, REPEATER_MAX_LEVEL));
-        return 1.0F - REPEATER_DAMAGE_PER_LEVEL * clamped;
+        return 1.0F - Config.enchRepeaterDamagePerLevel() * clamped;
     }
 
     /**
@@ -359,7 +359,7 @@ public final class ModEnchantments {
      * @param repeaterLevel 【诸葛连弩】等级
      */
     public static int combinedChargeTicks(int quickLevel, int repeaterLevel) {
-        float factor = (1.0F - QUICK_CHARGE_PER_LEVEL * quickLevel) * repeaterChargeFactor(repeaterLevel);
-        return Math.max(MIN_CHARGE_TICKS, Mth.floor(VANILLA_CHARGE_SECONDS * factor * 20.0F));
+        float factor = (1.0F - Config.enchQuickChargePerLevel() * quickLevel) * repeaterChargeFactor(repeaterLevel);
+        return Math.max(MIN_CHARGE_TICKS, Mth.floor(Config.enchVanillaChargeSeconds() * factor * 20.0F));
     }
 }

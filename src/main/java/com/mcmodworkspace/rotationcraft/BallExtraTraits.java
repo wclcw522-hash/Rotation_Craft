@@ -148,10 +148,10 @@ public final class BallExtraTraits {
      */
     public static void applyMoney(LivingEntity victim, LivingEntity source) {
         MobEffectInstance now = victim.getEffect(ModEffects.MONEY);
-        if (now != null && now.getDuration() >= MONEY_TICKS) {
+        if (now != null && now.getDuration() >= Config.moneyTicks()) {
             return;
         }
-        victim.addEffect(new MobEffectInstance(ModEffects.MONEY, MONEY_TICKS,
+        victim.addEffect(new MobEffectInstance(ModEffects.MONEY, Config.moneyTicks(),
                 MoneyEffect.MAX_AMPLIFIER, false, true, true), source);
     }
 
@@ -578,7 +578,7 @@ public final class BallExtraTraits {
         }
 
         // ===== ② 路径 + 落点：两种半径、两套待遇 =====
-        double reach = from.distanceTo(end) / 2.0D + SHRIEK_IMPACT_RADIUS + 2.0D;
+        double reach = from.distanceTo(end) / 2.0D + Config.shriekImpactRadius() + 2.0D;
         Vec3 middle = from.add(end).scale(0.5D);
         List<LivingEntity> nearby = level.getEntitiesOfClass(LivingEntity.class,
                 new AABB(middle, middle).inflate(reach));
@@ -594,12 +594,12 @@ public final class BallExtraTraits {
             //    大体型生物（龙、凋灵、巨人）则按真实体积算，符合「音波扫过它就该吃伤害」的直觉。
             final double bodyPad = Math.max(living.getBbWidth(), living.getBbHeight()) * 0.5D;
             Vec3 nearest = nearestPointOnSegment(living.position(), from, end);
-            boolean inPath = living.position().distanceTo(nearest) <= SHRIEK_PATH_RADIUS + bodyPad;
-            boolean inImpact = living.position().distanceTo(end) <= SHRIEK_IMPACT_RADIUS + bodyPad;
+            boolean inPath = living.position().distanceTo(nearest) <= Config.shriekPathRadius() + bodyPad;
+            boolean inImpact = living.position().distanceTo(end) <= Config.shriekImpactRadius() + bodyPad;
 
             if (inPath) {
                 // 路径上：只有伤害 + 击飞，**不上任何 debuff**（作者 2026-10-16）
-                shriekHurt(level, living, shriekDamage(ball, level, armorPiercing), SHRIEK_PATH_DAMAGE);
+                shriekHurt(level, living, shriekDamage(ball, level, armorPiercing), Config.shriekPathDamage());
                 // ⚠️ **boss 类不吃击飞**（作者 2026-10-17 指定）—— 伤害照常，只是不推。
                 //    理由很直接：末影龙/凋灵被音波推着乱飞会打崩整个战斗设计。
                 //    判据见 {@link #isBossLike(LivingEntity)}（走 bossbar）。
@@ -611,7 +611,7 @@ public final class BallExtraTraits {
                 }
             }
             if (inImpact) {
-                shriekHurt(level, living, shriekDamage(ball, level, armorPiercing), SHRIEK_IMPACT_DAMAGE);
+                shriekHurt(level, living, shriekDamage(ball, level, armorPiercing), Config.shriekImpactDamage());
                 applyShriekEffects(living, ball);
             }
         }
@@ -641,9 +641,9 @@ public final class BallExtraTraits {
             double ring = Math.sqrt(Math.max(0.0D, 1.0D - y * y));
             double theta = golden * i;
             level.sendParticles(ParticleTypes.SONIC_BOOM,
-                    center.x + Math.cos(theta) * ring * SHRIEK_IMPACT_RADIUS,
-                    center.y + 0.5D + y * SHRIEK_IMPACT_RADIUS,
-                    center.z + Math.sin(theta) * ring * SHRIEK_IMPACT_RADIUS,
+                    center.x + Math.cos(theta) * ring * Config.shriekImpactRadius(),
+                    center.y + 0.5D + y * Config.shriekImpactRadius(),
+                    center.z + Math.sin(theta) * ring * Config.shriekImpactRadius(),
                     1, 0.0D, 0.0D, 0.0D, 0.0D);
         }
     }
@@ -990,16 +990,16 @@ public final class BallExtraTraits {
         Vec3 u = dir.cross(helper).normalize();
         Vec3 v = dir.cross(u).normalize();
 
-        double tilt = Math.toRadians(SPIKE_ANGLE_DEG);   // 与基准面的夹角（作者指定 60°）
+        double tilt = Math.toRadians(Config.spikeAngleDeg());   // 与基准面的夹角（作者指定 60°）
         double cos = Math.cos(tilt);
         double sin = Math.sin(tilt);
         // 「最高点 2 格」需要的竖直初速度
-        double apexVy = Math.sqrt(2.0D * THROWN_GRAVITY * SPIKE_APEX);
+        double apexVy = Math.sqrt(2.0D * THROWN_GRAVITY * Config.spikeApex());
 
         LivingEntity shooter = owner instanceof LivingEntity living ? living : null;
 
-        for (int i = 0; i < SPIKE_COUNT; i++) {
-            double theta = (Math.PI * 2.0D / SPIKE_COUNT) * i;
+        for (int i = 0; i < Config.spikeCount(); i++) {
+            double theta = (Math.PI * 2.0D / Config.spikeCount()) * i;
             Vec3 radial = u.scale(Math.cos(theta)).add(v.scale(Math.sin(theta)));
             // 基准面内的方位 × cos60° + 世界上方 × sin60° ⟹ 与基准面成 60°、朝上
             Vec3 shoot = radial.scale(cos).add(new Vec3(0.0D, sin, 0.0D)).normalize();
@@ -1048,7 +1048,7 @@ public final class BallExtraTraits {
         dropBallsFromHands(target);
         // 「不能攻击、也不能捡球」的标记 —— 判定分别在 tick 与 BallMobAI 里
         target.setData(ModAttachments.SEALED_UNTIL.get(),
-                level.getGameTime() + SEAL_MOB_TICKS);
+                level.getGameTime() + Config.sealMobTicks());
         // 先把当前的攻击目标清掉，否则它下一刻还是照打
         if (target instanceof Mob mob) {
             clearAttackTarget(mob);
@@ -1080,7 +1080,7 @@ public final class BallExtraTraits {
         }
         ItemStack picked = candidates.get(player.getRandom().nextInt(candidates.size()));
         // 26.2 的 addCooldown 收 ItemStack（不是 Item）
-        player.getCooldowns().addCooldown(picked, SEAL_PLAYER_TICKS);
+        player.getCooldowns().addCooldown(picked, Config.sealPlayerTicks());
         player.sendOverlayMessage(Component.translatable("message.rotation_craft.sealed"));
     }
 
@@ -1168,7 +1168,7 @@ public final class BallExtraTraits {
         if (chance < 1.0D && owner.getRandom().nextDouble() >= chance) {
             return false;
         }
-        owner.addEffect(new MobEffectInstance(MobEffects.REGENERATION, NURTURE_TICKS, 0, false, true, true));
+        owner.addEffect(new MobEffectInstance(MobEffects.REGENERATION, Config.nurtureTicks(), 0, false, true, true));
         return true;
     }
 }
