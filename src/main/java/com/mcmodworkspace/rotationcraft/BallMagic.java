@@ -126,7 +126,7 @@ public final class BallMagic {
     public static void grantJackpot(ServerLevel level, LivingEntity owner) {
         owner.addEffect(new MobEffectInstance(
                 ModEffects.IMMORTAL,
-                ImmortalEffect.REWARD_TICKS,
+                Config.immortalRewardTicks(),
                 0));
 
         // 音效：原版不死图腾触发时的那个声音

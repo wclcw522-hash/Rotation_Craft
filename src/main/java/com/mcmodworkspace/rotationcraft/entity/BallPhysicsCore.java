@@ -2291,7 +2291,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         }
 
         Vec3 self = this.position();
-        double pull = speed * BallProspecting.MAGNET_SPEED_RATIO;
+        double pull = speed * Config.prospectMagnetSpeedRatio();
         List<ItemEntity> metals = level.getEntitiesOfClass(ItemEntity.class,
                 this.getBoundingBox().inflate(profile.magnetRadius()),
                 item -> item.isAlive() && BallProspecting.isMetalEquipment(item.getItem()));
@@ -2860,7 +2860,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
                     && entity instanceof LivingEntity livingTarget) {
                 MoltenBurnEffect.applyMoltenBurn(serverLevel, livingTarget,
                         this.getOwner() instanceof LivingEntity livingOwner ? livingOwner : null,
-                        BallBehavior.MOLTEN_BURN_TICKS);
+                        Config.moltenBurnTicks());
             }
 
             // 【魔法】（青金石球）—— 命中目标时随机施加一个负面效果。
@@ -4157,7 +4157,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         }
 
         if (--this.scanCooldown <= 0) {
-            this.scanCooldown = BallProspecting.SCAN_INTERVAL;
+            this.scanCooldown = Config.prospectScanInterval();
             BallProspecting.ScanResult result = BallProspecting.scan(serverLevel, this.position());
             this.nearbyMetalBlocks = result.metalBlocks();
             this.nearbyOres = result.orePositions();
@@ -4165,9 +4165,9 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             // ⚠️ AABB 是**立方体**（inflate(7) 的角落离中心 7√3 ≈ 12.1 格），
             //    所以必须再按**实际距离**精筛一次 —— 否则站在斜角上的生物会被误算进积热。
             //    用碰撞箱到球心的最短距离，大个子站在边界上也不会被漏掉。
-            double senseRangeSqr = BallProspecting.RADIUS * BallProspecting.RADIUS;
+            double senseRangeSqr = Config.prospectRadius() * Config.prospectRadius();
             this.nearbyEntities = serverLevel.getEntitiesOfClass(LivingEntity.class,
-                            this.getBoundingBox().inflate(BallProspecting.RADIUS))
+                            this.getBoundingBox().inflate(Config.prospectRadius()))
                     .stream()
                     .filter(e -> e.getBoundingBox().distanceToSqr(this.position()) <= senseRangeSqr)
                     .toList();
@@ -4175,7 +4175,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             // 投掷者本人排除在外 —— 自己扔的球不该往自己身上拐。
             Entity owner = this.getOwner();
             this.nearbyExtraSenseEntities = serverLevel.getEntitiesOfClass(Entity.class,
-                            this.getBoundingBox().inflate(BallProspecting.RADIUS))
+                            this.getBoundingBox().inflate(Config.prospectRadius()))
                     .stream()
                     .filter(e -> e != this
                             && e != owner
@@ -4313,7 +4313,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
                     + metal * heatEfficiency() * senseMultiplier();
             living.setData(ModAttachments.PROSPECTING_HEAT.get(), heat);
 
-            if (heat > BallProspecting.PLAYER_HEAT_IGNITE) {
+            if (heat > Config.heatPlayerIgnite()) {
                 living.igniteForTicks(20);
             }
         }
@@ -4334,7 +4334,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
         serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.SNOW_BREAK, SoundSource.NEUTRAL, 0.8F, 1.2F);
         this.spawnAtLocation(serverLevel,
-                new ItemStack(Items.IRON_NUGGET, BallProspecting.BURST_NUGGETS), 0.1F);
+                new ItemStack(Items.IRON_NUGGET, Config.prospectBurstNuggets()), 0.1F);
         this.burst();
     }
 
@@ -4733,7 +4733,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             //    但 knockback() 会用随机方向补一个 0.4 的推力、并把水平速度减半 —— 疾跑就是这么断的。
             //    这里改用专属伤害类型，它在 no_knockback 标签里，整段击退会被原版跳过。
             boolean hurt = owner.hurtServer(level, ModEnchantments.returnDamage(level, owner),
-                    ModEnchantments.AERODYNAMIC_SELF_DAMAGE);
+                    Config.enchAerodynamicSelfDamage());
 
             // ===== 这一对成就共用同一个判定点：**回收受伤的那一刻**（作者指定）=====
             if (hurt && owner instanceof Player victim) {

@@ -67,7 +67,7 @@ public final class BallWeight {
         if (w < BASELINE) {
             return w / (double) BASELINE;
         }
-        return Math.pow(HEAVY_MULTIPLIER, (w - BASELINE) / (double) (MAX - BASELINE));
+        return Math.pow(Config.weightHeavyMultiplier(), (w - BASELINE) / (double) (MAX - BASELINE));
     }
 
     /**
@@ -77,6 +77,6 @@ public final class BallWeight {
      * @param fromCrossbow true = 弩发射（基准看箭矢），false = 右键手扔（基准看雪球）
      */
     public static double gravityFor(int weight, boolean fromCrossbow) {
-        return (fromCrossbow ? ARROW_GRAVITY : SNOWBALL_GRAVITY) * gravityFactor(weight);
+        return (fromCrossbow ? Config.weightArrowGravity() : Config.weightSnowballGravity()) * gravityFactor(weight);
     }
 }

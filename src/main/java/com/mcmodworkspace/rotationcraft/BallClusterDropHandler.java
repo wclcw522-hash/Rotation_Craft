@@ -1,5 +1,7 @@
 package com.mcmodworkspace.rotationcraft;
 
+import com.mcmodworkspace.rotationcraft.Config;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -132,8 +134,8 @@ public final class BallClusterDropHandler {
 
             // 黄金角（≈137.5°）铺开，任意相邻两颗都拉得开，配合 SCATTER_RADIUS 避免合并
             double angle = index * 2.39996D;
-            double dx = Math.cos(angle) * SCATTER_RADIUS;
-            double dz = Math.sin(angle) * SCATTER_RADIUS;
+            double dx = Math.cos(angle) * Config.clusterScatterRadius();
+            double dz = Math.sin(angle) * Config.clusterScatterRadius();
 
             ItemEntity drop = new ItemEntity(level,
                     shellEntity.getX() + dx,
@@ -143,7 +145,7 @@ public final class BallClusterDropHandler {
             // 沿各自的方向轻轻弹出去，落点更自然（也进一步防止重合）
             drop.setDeltaMovement(dx * 0.12D, 0.12D + level.getRandom().nextDouble() * 0.06D, dz * 0.12D);
             // 2 秒内不许被拾取 —— 否则会被 BallPickupHandler 立即套壳收走
-            drop.setPickUpDelay(DROP_PICKUP_DELAY);
+            drop.setPickUpDelay(Config.clusterDropPickupDelay());
             level.addFreshEntity(drop);
             any = true;
             index++;

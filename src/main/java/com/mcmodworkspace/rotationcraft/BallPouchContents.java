@@ -106,8 +106,8 @@ public record BallPouchContents(List<ItemStack> ammo, List<ItemStack> transit) {
      */
     public BallPouchContents fitTo(BallPouchTier tier) {
         return new BallPouchContents(
-                resize(this.ammo, Config.pouchMaxBalls()),
-                resize(this.transit, Config.pouchMaxBalls()));
+                resize(this.ammo, FIXED_SEGMENT_SIZE),
+                resize(this.transit, FIXED_SEGMENT_SIZE));
     }
 
     /** 统计某一段里非空格的占用数（= 用掉了几格，仍然给容量对照用） */

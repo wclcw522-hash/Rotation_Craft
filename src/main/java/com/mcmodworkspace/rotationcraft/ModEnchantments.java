@@ -219,8 +219,8 @@ public final class ModEnchantments {
         if (enchantLevel <= 0) {
             return 1.0F;
         }
-        int clamped = Math.min(enchantLevel, MAX_LEVEL);
-        return (float) Math.sqrt(1.0D + RANGE_BONUS_PER_LEVEL * clamped);
+        int clamped = Math.min(enchantLevel, Config.enchRangeMaxLevel());
+        return (float) Math.sqrt(1.0D + Config.enchRangeBonusPerLevel() * clamped);
     }
 
     // ===== 轻盈的效果 =====
@@ -292,7 +292,7 @@ public final class ModEnchantments {
         if (enchantLevel <= 0) {
             return vanilla;
         }
-        int clamped = Math.min(enchantLevel, REPEATER_MAX_LEVEL);
+        int clamped = Math.min(enchantLevel, Config.enchRepeaterMaxLevel());
         float penalty = 1.0F - vanilla;
         float left = penalty * (1.0F - Config.enchRepeaterPenaltyPerLevel() * clamped);
         return Math.min(1.0F, 1.0F - left);
@@ -307,7 +307,7 @@ public final class ModEnchantments {
 
     /** 【诸葛连弩】等级 → 装填时间倍率（1 − 0.15L）；无附魔时为 1.0 */
     public static float repeaterChargeFactor(int enchantLevel) {
-        int clamped = Math.max(0, Math.min(enchantLevel, REPEATER_MAX_LEVEL));
+        int clamped = Math.max(0, Math.min(enchantLevel, Config.enchRepeaterMaxLevel()));
         return 1.0F - Config.enchRepeaterChargePerLevel() * clamped;
     }
 
@@ -322,7 +322,7 @@ public final class ModEnchantments {
      * 同属这一条附魔的三条代价，数值各自独立，改一个不影响另外两个。</p>
      */
     public static float repeaterDamageFactor(int enchantLevel) {
-        int clamped = Math.max(0, Math.min(enchantLevel, REPEATER_MAX_LEVEL));
+        int clamped = Math.max(0, Math.min(enchantLevel, Config.enchRepeaterMaxLevel()));
         return 1.0F - Config.enchRepeaterDamagePerLevel() * clamped;
     }
 

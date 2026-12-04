@@ -185,7 +185,7 @@ public final class BallTooltip {
             //    （作者 2026-10-18 报的「描述越改越乱」就是这个）。
             line("tooltip.rotation_craft.entry.molten",
                     String.valueOf(profile.moltenThreshold()),
-                    effectWithDuration(ModEffects.MOLTEN_BURN, BallBehavior.MOLTEN_BURN_TICKS, 0)),
+                    effectWithDuration(ModEffects.MOLTEN_BURN, Config.moltenBurnTicks(), 0)),
                     Kind.TRAIT,
                     line("tooltip.rotation_craft.desc.molten")));
         }
@@ -300,7 +300,7 @@ public final class BallTooltip {
         if (profile.hasFlag(BallBehavior.BallProfile.FLAG_MAGIC)) {
             out.add(Entry.of(line("tooltip.rotation_craft.entry.magic"), Kind.TRAIT,
                     Component.translatable("tooltip.rotation_craft.desc.magic",
-                            effectWithDuration(ModEffects.IMMORTAL, ImmortalEffect.REWARD_TICKS, 0))));
+                            effectWithDuration(ModEffects.IMMORTAL, Config.immortalRewardTicks(), 0))));
         }
 
         // 【移形换位】—— 末影珍珠（含带它的组合球）：

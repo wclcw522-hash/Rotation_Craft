@@ -108,7 +108,7 @@ public class BallItem extends Item {
             return true;   // 不坚固（含 TOUGH_FOREVER）：视为满耐久
         }
         int left = Math.min(remainingToughness(stack, max), max);
-        return left >= Math.ceil(max * CUT_TOUGHNESS_RATIO);
+        return left >= Math.ceil(max * Config.cutToughnessRatio());
     }
 
     public static ItemStack applyToughness(ItemStack stack, int remaining) {

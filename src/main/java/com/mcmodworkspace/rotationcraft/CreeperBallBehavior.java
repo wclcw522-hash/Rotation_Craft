@@ -254,7 +254,7 @@ public final class CreeperBallBehavior {
         double drop = Math.max(0.0D, target.getEyeY()
                 - (target.getY() + target.getBbHeight() * 2.0D / 3.0D));
 
-        BallProjectile ball = BallMobAI.throwBall(creeper, stack, target, 0, drop, THROW_FORWARD_OFFSET);
+        BallProjectile ball = BallMobAI.throwBall(creeper, stack, target, 0, drop, Config.creeperThrowForwardOffset());
         // 球「真的脱手」之后才收头顶图标 —— 上面两条提前返回时球还在手里，
         // 那时候删图标就成了「手里有球、头顶却是空的」。
         removeHeadIcon(creeper);
@@ -429,7 +429,7 @@ public final class CreeperBallBehavior {
             creeper.setNoAi(false);
             creeper.setDeltaMovement(Vec3.ZERO);
             level.explode(creeper, targetPos.x, targetPos.y, targetPos.z,
-                    CREEPER_EXPLOSION_RADIUS, Level.ExplosionInteraction.NONE);
+                    Config.creeperExplosionRadius(), Level.ExplosionInteraction.NONE);
             creeper.discard();
         });
     }
@@ -576,7 +576,7 @@ public final class CreeperBallBehavior {
             slot.set(hand.copyWithCount(1));
         }
         icon.setPos(creeper.getX(),
-                creeper.getY() + creeper.getBbHeight() + HEAD_ICON_LIFT,
+                creeper.getY() + creeper.getBbHeight() + Config.creeperHeadIconLift(),
                 creeper.getZ());
     }
 
@@ -690,7 +690,7 @@ public final class CreeperBallBehavior {
             // 【爆炸推球】触发概率（当前 100% 必触发；以后调这个常量即可）
             // 力度 = **这颗球手扔速度的 5 倍**（作者指定），再按距爆心线性衰减。
             double handThrow = BallBehavior.profileFor(ball.getItem()).physicalVelocity();
-            double strength = PUSH_HAND_THROW_MULTIPLIER * handThrow
+            double strength = Config.creeperPushHandMultiplier() * handThrow
                     * (1.0D - Math.min(1.0D, dist / reach));
 
             // ⚠️ 这里是 **直接设定速度**，不是 push() 累加 ——

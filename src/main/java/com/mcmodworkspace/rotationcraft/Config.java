@@ -16,7 +16,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  *
  * <h2>怎么用</h2>
  * <p>代码里读 {@code Config.xxx()} 这样的静态方法，<b>不要在 {@code static final} 初始化时调用</b> ——
- * 那时配置还没加载。方法内部会兜底返回默认值。</p>
+ * 那时配置还没加载。<b>这些方法本身没有兜底</b>，就是直接 {@code .get()}（未加载时抛 IllegalStateException），
+ * 之所以现在安全，是因为全仓库<b>没有任何一处</b>把 {@code Config.xxx()} 写进 {@code static final} 或注册期代码。</p>
  *
  * <h2>分段</h2>
  * <ul>
@@ -41,13 +42,10 @@ public final class Config {
     // ==================================================================
     // ball —— 球本体的物理与通用数值
     // ==================================================================
-    private static final ModConfigSpec.IntValue BALL_STACK_SIZE;
     private static final ModConfigSpec.IntValue BALL_CAP;
     private static final ModConfigSpec.IntValue BALL_CAP_CHECK_INTERVAL;
     private static final ModConfigSpec.IntValue SETTLED_LIFETIME_TICKS;
     private static final ModConfigSpec.IntValue DEFAULT_MELT_THRESHOLD;
-    private static final ModConfigSpec.IntValue MOLTEN_THRESHOLD;
-    private static final ModConfigSpec.IntValue THUNDER_THRESHOLD;
     private static final ModConfigSpec.IntValue BREAKER_BUDGET;
     private static final ModConfigSpec.DoubleValue TRANSMUTE_CHANCE;
     private static final ModConfigSpec.IntValue MOLTEN_BURN_TICKS;
@@ -66,7 +64,6 @@ public final class Config {
     private static final ModConfigSpec.DoubleValue ROLL_MAX_WEIGHT_FACTOR;
 
     // 重量系统（BallWeight）
-    private static final ModConfigSpec.IntValue WEIGHT_BASELINE;
     private static final ModConfigSpec.DoubleValue WEIGHT_SNOWBALL_GRAVITY;
     private static final ModConfigSpec.DoubleValue WEIGHT_ARROW_GRAVITY;
     private static final ModConfigSpec.DoubleValue WEIGHT_HEAVY_MULTIPLIER;
@@ -93,8 +90,6 @@ public final class Config {
     private static final ModConfigSpec.DoubleValue SHRIEK_PATH_DAMAGE;
     private static final ModConfigSpec.DoubleValue SHRIEK_IMPACT_DAMAGE;
     private static final ModConfigSpec.DoubleValue SHRIEK_MAX_RANGE;
-    private static final ModConfigSpec.DoubleValue SHRIEK_SPEED_FOR_TRAITS;
-    private static final ModConfigSpec.IntValue SHRIEK_SUBSTEPS;
 
     // 【招蜂引蝶】
     private static final ModConfigSpec.DoubleValue BEE_HEALTH;
@@ -180,8 +175,6 @@ public final class Config {
     private static final ModConfigSpec.DoubleValue AIM_LIFT_MAX;
 
     // 苦力怕
-    private static final ModConfigSpec.IntValue CREEPER_MAX_SWELL;
-    private static final ModConfigSpec.IntValue CREEPER_THROW_BEFORE_TICKS;
     private static final ModConfigSpec.DoubleValue CREEPER_THROW_FORWARD_OFFSET;
     private static final ModConfigSpec.DoubleValue CREEPER_PUSH_HAND_MULTIPLIER;
     private static final ModConfigSpec.DoubleValue CREEPER_EXPLOSION_RADIUS;
@@ -220,19 +213,15 @@ public final class Config {
     private static final ModConfigSpec.DoubleValue FLAIL_MAX_LINE_LENGTH;
     private static final ModConfigSpec.DoubleValue FLAIL_SPIN_RADIUS;
     private static final ModConfigSpec.DoubleValue FLAIL_SPIN_HEIGHT;
-    private static final ModConfigSpec.IntValue FLAIL_SPIN_PERIOD_TICKS;
     private static final ModConfigSpec.DoubleValue FLAIL_RECOVER_SPEED_NUMERATOR;
     private static final ModConfigSpec.DoubleValue FLAIL_MIN_RECOVER_WEIGHT;
     private static final ModConfigSpec.DoubleValue FLAIL_MAX_RECOVER_SPEED;
-    private static final ModConfigSpec.IntValue FLAIL_RECOVER_TOGGLE_COOLDOWN_TICKS;
     private static final ModConfigSpec.IntValue FLAIL_MAX_HEAD_LIFE;
     private static final ModConfigSpec.IntValue FLAIL_RECOVER_LOCK_TICKS;
-    private static final ModConfigSpec.DoubleValue FLAIL_ROPE_TENSION;
 
     // ==================================================================
     // crossbow —— 弩与弹药
     // ==================================================================
-    private static final ModConfigSpec.DoubleValue CROSSBOW_BASE_VELOCITY;
     private static final ModConfigSpec.DoubleValue AMMO_DAMAGE_MULTIPLIER;
     private static final ModConfigSpec.DoubleValue ENDER_PEARL_AMMO_DAMAGE;
 
@@ -285,7 +274,6 @@ public final class Config {
     private static final ModConfigSpec.IntValue MOLTEN_BURN_MAX_AMPLIFIER;
     private static final ModConfigSpec.DoubleValue MOLTEN_BURN_ARMOR_PER_LEVEL;
     private static final ModConfigSpec.IntValue MOLTEN_BURN_DAMAGE_INTERVAL;
-    private static final ModConfigSpec.IntValue SHOCK_MAX_AMPLIFIER;
     private static final ModConfigSpec.IntValue BEE_LIFETIME_TICKS;
     private static final ModConfigSpec.IntValue SPIDER_EFFECT_TICKS;
     private static final ModConfigSpec.IntValue SPIDER_SLOW_AMPLIFIER;
@@ -309,10 +297,8 @@ public final class Config {
     // ==================================================================
     private static final ModConfigSpec.IntValue ANVIL_MAX_REPAIR_COST;
     private static final ModConfigSpec.DoubleValue ANVIL_REPAIR_BONUS_RATIO;
-    private static final ModConfigSpec.IntValue POUCH_MAX_BALLS;
     private static final ModConfigSpec.IntValue POUCH_COLLECT_INTERVAL_TICKS;
     private static final ModConfigSpec.DoubleValue POUCH_COLLECT_RADIUS;
-    private static final ModConfigSpec.IntValue CLUSTER_MAX_BALLS;
     private static final ModConfigSpec.IntValue CLUSTER_DROP_PICKUP_DELAY;
     private static final ModConfigSpec.DoubleValue CLUSTER_SCATTER_RADIUS;
     private static final ModConfigSpec.IntValue THUNDER_MIN_BOLTS;
@@ -336,10 +322,8 @@ public final class Config {
         // ---------------------------------------------------------- ball
         b.comment("球本体的物理与通用数值").push("ball");
 
-        BALL_STACK_SIZE = b.comment("球的最大堆叠数")
-                .defineInRange("stackSize", 64, 1, 64);
         BALL_CAP = b.comment("单个维度内球实体的上限；超出时按存在时长从久到近清掉（无掉落）")
-                .defineInRange("ballCap", 50, 0, 4096);
+                .defineInRange("ballCap", 50, 1, 4096);
         BALL_CAP_CHECK_INTERVAL = b.comment("球上限检查的间隔（刻）")
                 .defineInRange("ballCapCheckInterval", 100, 1, 1200);
         SETTLED_LIFETIME_TICKS = b.comment("球静止后多久自动消失（刻）。默认 2400 = 2 分钟")
@@ -347,10 +331,6 @@ public final class Config {
 
         DEFAULT_MELT_THRESHOLD = b.comment("默认【融化】阈值")
                 .defineInRange("defaultMeltThreshold", 200, 1, 100000);
-        MOLTEN_THRESHOLD = b.comment("默认【熔融】阈值")
-                .defineInRange("moltenThreshold", 120, 1, 100000);
-        THUNDER_THRESHOLD = b.comment("默认【引雷】阈值")
-                .defineInRange("thunderThreshold", 120, 1, 100000);
         BREAKER_BUDGET = b.comment("【破坏王】默认可破坏方块数")
                 .defineInRange("breakerBudget", 10, 0, 4096);
         TRANSMUTE_CHANCE = b.comment("【点金】默认触发概率")
@@ -384,8 +364,6 @@ public final class Config {
         b.pop();
 
         b.comment("重量系统").push("weight");
-        WEIGHT_BASELINE = b.comment("重量基准值（等于它时不受额外影响）")
-                .defineInRange("baseline", 4, 0, 100);
         WEIGHT_SNOWBALL_GRAVITY = b.comment("雪球系的重力")
                 .defineInRange("snowballGravity", 0.03D, 0.0D, 1.0D);
         WEIGHT_ARROW_GRAVITY = b.comment("箭矢的重力")
@@ -434,10 +412,6 @@ public final class Config {
                 .defineInRange("impactDamage", 20.0D, 0.0D, 10000.0D);
         SHRIEK_MAX_RANGE = b.comment("总射程（格）")
                 .defineInRange("maxRange", 256.0D, 8.0D, 4096.0D);
-        SHRIEK_SPEED_FOR_TRAITS = b.comment("计算词条时用的等效速度")
-                .defineInRange("speedForTraits", 32.0D, 1.0D, 1024.0D);
-        SHRIEK_SUBSTEPS = b.comment("同一刻内叠加的物理步数（与上面的速度相乘 = 射程）")
-                .defineInRange("substeps", 8, 1, 64);
         b.pop();
 
         b.comment("【招蜂引蝶】").push("bees");
@@ -592,10 +566,6 @@ public final class Config {
         b.pop();
 
         b.comment("苦力怕").push("creeper");
-        CREEPER_MAX_SWELL = b.comment("引信总长（刻）")
-                .defineInRange("maxSwell", 30, 1, 2000);
-        CREEPER_THROW_BEFORE_TICKS = b.comment("爆炸前多少刻把球甩出去（刻）")
-                .defineInRange("throwBeforeTicks", 2, 0, 2000);
         CREEPER_THROW_FORWARD_OFFSET = b.comment("甩出位置的前移量（格）")
                 .defineInRange("throwForwardOffset", 0.7D, 0.0D, 8.0D);
         CREEPER_PUSH_HAND_MULTIPLIER = b.comment("被推手时的投掷速度倍率")
@@ -665,28 +635,20 @@ public final class Config {
                 .defineInRange("spinRadius", 1.5D, 0.0D, 32.0D);
         FLAIL_SPIN_HEIGHT = b.comment("蓄力环绕的高度（格）")
                 .defineInRange("spinHeight", 1.75D, 0.0D, 32.0D);
-        FLAIL_SPIN_PERIOD_TICKS = b.comment("环绕一圈的刻数")
-                .defineInRange("spinPeriodTicks", 10, 1, 200);
         FLAIL_RECOVER_SPEED_NUMERATOR = b.comment("回收速度的分子（越大收得越快）")
                 .defineInRange("recoverSpeedNumerator", 30.0D, 1.0D, 500.0D);
         FLAIL_MIN_RECOVER_WEIGHT = b.comment("回收速度计算里的重量下限")
                 .defineInRange("minRecoverWeight", 0.5D, 0.01D, 32.0D);
         FLAIL_MAX_RECOVER_SPEED = b.comment("回收速度上限")
                 .defineInRange("maxRecoverSpeed", 120.0D, 1.0D, 1024.0D);
-        FLAIL_RECOVER_TOGGLE_COOLDOWN_TICKS = b.comment("收放切换的冷却（刻）")
-                .defineInRange("recoverToggleCooldownTicks", 6, 0, 2000);
         FLAIL_MAX_HEAD_LIFE = b.comment("锤头的最长存活时间（刻）")
                 .defineInRange("maxHeadLife", 6000, 20, 200000);
         FLAIL_RECOVER_LOCK_TICKS = b.comment("回收后的锁定时间（刻）")
                 .defineInRange("recoverLockTicks", 10, 0, 2000);
-        FLAIL_ROPE_TENSION = b.comment("绳子的张力系数")
-                .defineInRange("ropeTension", 0.06D, 0.0D, 10.0D);
         b.pop();
 
         // ------------------------------------------------------ crossbow
         b.comment("弩与弹药").push("crossbow");
-        CROSSBOW_BASE_VELOCITY = b.comment("弩箭的基础速度")
-                .defineInRange("baseVelocity", 3.15D, 0.1D, 64.0D);
         AMMO_DAMAGE_MULTIPLIER = b.comment("球当弹药时的伤害倍率")
                 .defineInRange("ammoDamageMultiplier", 2.0D, 0.0D, 64.0D);
         ENDER_PEARL_AMMO_DAMAGE = b.comment("末影珍珠当弹药时的伤害")
@@ -781,8 +743,6 @@ public final class Config {
                 .defineInRange("moltenBurnArmorPerLevel", 10.0D, 1.0D, 1000.0D);
         MOLTEN_BURN_DAMAGE_INTERVAL = b.comment("灼烧的伤害间隔（刻）")
                 .defineInRange("moltenBurnDamageInterval", 20, 1, 2000);
-        SHOCK_MAX_AMPLIFIER = b.comment("【电击】的最高等级（amplifier）")
-                .defineInRange("shockMaxAmplifier", 4, 0, 32);
         BEE_LIFETIME_TICKS = b.comment("召唤蜜蜂的存活时间（刻）")
                 .defineInRange("beeLifetimeTicks", 160, 1, 200000);
         SPIDER_EFFECT_TICKS = b.comment("蜘蛛球附加效果的时长（刻）")
@@ -821,14 +781,10 @@ public final class Config {
                 .defineInRange("anvilMaxRepairCost", 30, 0, 2000);
         ANVIL_REPAIR_BONUS_RATIO = b.comment("铁砧修理的额外耐久比例")
                 .defineInRange("anvilRepairBonusRatio", 0.12D, 0.0D, 1.0D);
-        POUCH_MAX_BALLS = b.comment("收纳袋每段能装多少格")
-                .defineInRange("pouchMaxBalls", 54, 1, 512);
         POUCH_COLLECT_INTERVAL_TICKS = b.comment("收纳袋自动吸球的间隔（刻）")
                 .defineInRange("pouchCollectIntervalTicks", 10, 1, 2000);
         POUCH_COLLECT_RADIUS = b.comment("收纳袋的吸球半径（格）")
                 .defineInRange("pouchCollectRadius", 2.0D, 0.0D, 64.0D);
-        CLUSTER_MAX_BALLS = b.comment("球堆的最大容量")
-                .defineInRange("clusterMaxBalls", 64, 1, 4096);
         CLUSTER_DROP_PICKUP_DELAY = b.comment("球堆掉落物多久后才能被捡（刻）")
                 .defineInRange("clusterDropPickupDelay", 40, 0, 20000);
         CLUSTER_SCATTER_RADIUS = b.comment("破碎时掉落物的散布半径（格）")
@@ -882,13 +838,10 @@ public final class Config {
     // ==================================================================
 
     // ---------- ball ----------
-    public static int ballStackSize() { return BALL_STACK_SIZE.get(); }
     public static int ballCap() { return BALL_CAP.get(); }
     public static int ballCapCheckInterval() { return BALL_CAP_CHECK_INTERVAL.get(); }
     public static int settledLifetimeTicks() { return SETTLED_LIFETIME_TICKS.get(); }
     public static int defaultMeltThreshold() { return DEFAULT_MELT_THRESHOLD.get(); }
-    public static int moltenThreshold() { return MOLTEN_THRESHOLD.get(); }
-    public static int thunderThreshold() { return THUNDER_THRESHOLD.get(); }
     public static int breakerBudget() { return BREAKER_BUDGET.get(); }
     public static float transmuteChance() { return TRANSMUTE_CHANCE.get().floatValue(); }
     public static int moltenBurnTicks() { return MOLTEN_BURN_TICKS.get(); }
@@ -905,7 +858,6 @@ public final class Config {
     public static double rollMinWeightFactor() { return ROLL_MIN_WEIGHT_FACTOR.get(); }
     public static double rollMaxWeightFactor() { return ROLL_MAX_WEIGHT_FACTOR.get(); }
 
-    public static int weightBaseline() { return WEIGHT_BASELINE.get(); }
     public static double weightSnowballGravity() { return WEIGHT_SNOWBALL_GRAVITY.get(); }
     public static double weightArrowGravity() { return WEIGHT_ARROW_GRAVITY.get(); }
     public static double weightHeavyMultiplier() { return WEIGHT_HEAVY_MULTIPLIER.get(); }
@@ -928,8 +880,6 @@ public final class Config {
     public static float shriekPathDamage() { return SHRIEK_PATH_DAMAGE.get().floatValue(); }
     public static float shriekImpactDamage() { return SHRIEK_IMPACT_DAMAGE.get().floatValue(); }
     public static double shriekMaxRange() { return SHRIEK_MAX_RANGE.get(); }
-    public static double shriekSpeedForTraits() { return SHRIEK_SPEED_FOR_TRAITS.get(); }
-    public static int shriekSubsteps() { return SHRIEK_SUBSTEPS.get(); }
 
     public static float beeHealth() { return BEE_HEALTH.get().floatValue(); }
     public static double beeSpawnRadius() { return BEE_SPAWN_RADIUS.get(); }
@@ -1002,8 +952,6 @@ public final class Config {
     public static double aimLiftPerBlock() { return AIM_LIFT_PER_BLOCK.get(); }
     public static double aimLiftMax() { return AIM_LIFT_MAX.get(); }
 
-    public static int creeperMaxSwell() { return CREEPER_MAX_SWELL.get(); }
-    public static int creeperThrowBeforeTicks() { return CREEPER_THROW_BEFORE_TICKS.get(); }
     public static double creeperThrowForwardOffset() { return CREEPER_THROW_FORWARD_OFFSET.get(); }
     public static double creeperPushHandMultiplier() { return CREEPER_PUSH_HAND_MULTIPLIER.get(); }
     public static float creeperExplosionRadius() { return CREEPER_EXPLOSION_RADIUS.get().floatValue(); }
@@ -1037,17 +985,13 @@ public final class Config {
     public static double flailMaxLineLength() { return FLAIL_MAX_LINE_LENGTH.get(); }
     public static double flailSpinRadius() { return FLAIL_SPIN_RADIUS.get(); }
     public static double flailSpinHeight() { return FLAIL_SPIN_HEIGHT.get(); }
-    public static int flailSpinPeriodTicks() { return FLAIL_SPIN_PERIOD_TICKS.get(); }
     public static double flailRecoverSpeedNumerator() { return FLAIL_RECOVER_SPEED_NUMERATOR.get(); }
     public static double flailMinRecoverWeight() { return FLAIL_MIN_RECOVER_WEIGHT.get(); }
     public static double flailMaxRecoverSpeed() { return FLAIL_MAX_RECOVER_SPEED.get(); }
-    public static int flailRecoverToggleCooldownTicks() { return FLAIL_RECOVER_TOGGLE_COOLDOWN_TICKS.get(); }
     public static int flailMaxHeadLife() { return FLAIL_MAX_HEAD_LIFE.get(); }
     public static int flailRecoverLockTicks() { return FLAIL_RECOVER_LOCK_TICKS.get(); }
-    public static double flailRopeTension() { return FLAIL_ROPE_TENSION.get(); }
 
     // ---------- crossbow ----------
-    public static float crossbowBaseVelocity() { return CROSSBOW_BASE_VELOCITY.get().floatValue(); }
     public static float ammoDamageMultiplier() { return AMMO_DAMAGE_MULTIPLIER.get().floatValue(); }
     public static float enderPearlAmmoDamage() { return ENDER_PEARL_AMMO_DAMAGE.get().floatValue(); }
 
@@ -1094,7 +1038,6 @@ public final class Config {
     public static int moltenBurnMaxAmplifier() { return MOLTEN_BURN_MAX_AMPLIFIER.get(); }
     public static float moltenBurnArmorPerLevel() { return MOLTEN_BURN_ARMOR_PER_LEVEL.get().floatValue(); }
     public static int moltenBurnDamageInterval() { return MOLTEN_BURN_DAMAGE_INTERVAL.get(); }
-    public static int shockMaxAmplifier() { return SHOCK_MAX_AMPLIFIER.get(); }
     public static int beeLifetimeTicks() { return BEE_LIFETIME_TICKS.get(); }
     public static int spiderEffectTicks() { return SPIDER_EFFECT_TICKS.get(); }
     public static int spiderSlowAmplifier() { return SPIDER_SLOW_AMPLIFIER.get(); }
@@ -1114,14 +1057,22 @@ public final class Config {
     // ---------- misc ----------
     public static int anvilMaxRepairCost() { return ANVIL_MAX_REPAIR_COST.get(); }
     public static float anvilRepairBonusRatio() { return ANVIL_REPAIR_BONUS_RATIO.get().floatValue(); }
-    public static int pouchMaxBalls() { return POUCH_MAX_BALLS.get(); }
     public static int pouchCollectIntervalTicks() { return POUCH_COLLECT_INTERVAL_TICKS.get(); }
     public static double pouchCollectRadius() { return POUCH_COLLECT_RADIUS.get(); }
-    public static int clusterMaxBalls() { return CLUSTER_MAX_BALLS.get(); }
     public static int clusterDropPickupDelay() { return CLUSTER_DROP_PICKUP_DELAY.get(); }
     public static double clusterScatterRadius() { return CLUSTER_SCATTER_RADIUS.get(); }
     public static int thunderMinBolts() { return THUNDER_MIN_BOLTS.get(); }
-    public static int thunderMaxBolts() { return THUNDER_MAX_BOLTS.get(); }
+    /**
+     * 闪电数上限 —— <b>会与下限做交叉校验</b>（外部评审 2026-12-04 指出的崩溃点）。
+     *
+     * <p>消费点是 {@code random.nextInt(max - min + 1)}：若玩家把 min 调到比 max 大，
+     * 参数会变成 0 或负数，直接抛 {@code IllegalArgumentException} 崩服。
+     * 所以这里强制 {@code max >= min}。</p>
+     */
+    public static int thunderMaxBolts() {
+        int min = THUNDER_MIN_BOLTS.get();
+        return Math.max(THUNDER_MAX_BOLTS.get(), min);
+    }
     public static float thunderTotalDamage() { return THUNDER_TOTAL_DAMAGE.get().floatValue(); }
     public static float thunderMinPerBranch() { return THUNDER_MIN_PER_BRANCH.get().floatValue(); }
     public static float thunderMaxPerBranch() { return THUNDER_MAX_PER_BRANCH.get().floatValue(); }

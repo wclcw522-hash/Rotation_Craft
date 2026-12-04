@@ -5,6 +5,137 @@
 > 26.3 线已冻结（那边 Curios 与 NeoForge 不兼容，饰品功能没法测）。
 > 26.3 线的历史见 `[26.3更多球]_More_Balls\CHANGELOG.md`。
 
+## 1.2.2.26 —— 引雷崩溃改为消费点校正 + 注释如实化
+
+外部评审（2026-12-04 二轮）：「引雷那个崩溃还在」。
+
+### ① 引雷：范围校正从取值方法挪到消费点
+
+1.2.2.25 里我在 `Config.thunderMaxBolts()` 内部做过 clamp（`Math.max(max, min)`），
+按那段代码算 `min=9, max=4` 时参数是 `9-9+1=1`，`nextInt(1)` 返回 0，**实际不会崩**。
+
+但评审的建议更好：**让消费点自己防御，不依赖取值方法的行为**。
+已按建议改写 `BallThunder.release`：
+
+`java
+int lo = Config.thunderMinBolts();
+int hi = Config.thunderMaxBolts();
+int boltLow = Math.min(lo, hi);
+int boltHigh = Math.max(lo, hi);
+int boltCount = boltLow + random.nextInt(boltHigh - boltLow + 1);
+`
+
+这样即便以后有人绕过取值方法直接读 `THUNDER_MAX_BOLTS`，也不可能出现 `nextInt(<=0)`。
+
+### ② 类注释：终于改对了
+
+1.2.2.25 那次替换**因换行符不匹配静默失败**了（`Replace` 返回 false 却没报错），
+所以「方法内部会兜底返回默认值」这句其实一直还在。本版逐行改写：
+
+> 那时配置还没加载。**这些方法本身没有兜底**，就是直接 `.get()`
+> （未加载时抛 `IllegalStateException`），之所以现在安全，是因为全仓库
+> **没有任何一处**把 `Config.xxx()` 写进 `static final` 或注册期代码。
+
+### ③ 关于「23 项仍没起作用」—— 逐项核过，它们都有真实调用
+
+评审列出的 23 项我抽查了 16 项，**全部有业务路径上的实际调用**：
+
+| 配置 | 调用点 |
+|---|---|
+| `ballCap` | `BallPhysicsCore:1530` 上限清理 |
+| `ballCapCheckInterval` | `BallProjectile:102` |
+| `settledLifetimeTicks` | `BallPhysicsCore:2205` 静止消失 |
+| `goldLureWindowTicks` | `BallPhysicsCore:889` |
+| `tidalSpeedMultiplier` | `BallPhysicsCore:1271` |
+| `waterInertia` | `BallPhysicsCore:1298` |
+| `wisdomRadius` | 5 处（`3659/3660/3857/3862/…`） |
+| `wisdomRelockInterval` | `BallPhysicsCore:1938/1954` |
+| `flailSpinRadius` | `FlailHeadEntity:615/616/723/765` |
+| `flailMaxHeadLife` | `FlailHeadEntity:493` |
+| `flailRecoverLockTicks` | `FlailHeadEntity:523` |
+| `enderPearlAmmoDamage` | `BallEnderpearl:51` |
+| `prospectRadius` | `BallPhysicsCore:4168/4170/4178` |
+| `beeLifetimeTicks` | `SummonedBee:79/261/277` |
+| `enchAerodynamicSelfDamage` | `BallPhysicsCore:4736` |
+| `dripstoneBaseDamage` | `DripstoneShard:126/151/155` |
+
+这些接线是 **1.2.2.25** 那一版做的（评审看的多半是 1.2.2.24 的代码）。
+本版又独立统计了一遍：**202 项 / 零调用 0 个 / 调用处合计 308 处**。
+
+**验证**：编译 `BUILD SUCCESSFUL`；启动无崩溃、配置正常生成（202 项）；
+`[旋转工艺] Rotation_Craft 1.2.2.26` 正常加载；验证后已关闭 MC 与 cmd。
+## 1.2.2.25 —— 按外部评审修配置系统：3 处隐患 + 105 个死配置
+
+外部评审（2026-12-04）指出 1.2.2.24 的三个问题，逐条核实后全部属实，本版全部修掉。
+
+### ① 会崩的两处
+
+**`traits.thunder.minBolts` / `maxBolts` 无交叉校验**
+
+消费点是 `random.nextInt(max - min + 1)`。玩家把 min 调到比 max 大时参数变 0 或负数 ⇒
+`IllegalArgumentException` 崩服。现在取值方法里强制 `max >= min`：
+
+`java
+public static int thunderMaxBolts() {
+    int min = THUNDER_MIN_BOLTS.get();
+    return Math.max(THUNDER_MAX_BOLTS.get(), min);
+}
+`
+
+**`misc.pouchMaxBalls` 会丢物品 / 越界**
+
+`BallPouchContents.fitTo` 拿它做 resize，但**容器、菜单、写入逻辑全部固定按 54 格**。
+设小了超出的球被永久截掉，设大了玩家看不到、数据还变大。**直接删掉这项配置**，
+`BallPouchContents` 改回 `FIXED_SEGMENT_SIZE`（54）。
+
+**顺带**：`misc.clusterMaxBalls` 同理 —— `BallClusterContents` 用它，
+但 `BallClusterDropHandler` 与 `AbstractContainerMenuMixin` 用的是硬编码 `MAX_BALLS`（64），
+改成别的值会漏。**也删掉**，改回 `MAX_BALLS`。
+
+**`ballCap` 下限 0 → 1**（0 会让所有球立刻被清掉）。
+
+### ② 注册期读配置导致启动崩溃（本版自查发现）
+
+`ModItems` 的 `stacksTo(Config.ballStackSize())` 在 **`RegisterEvent`** 里执行，
+而那时配置还没加载 ⇒ `Cannot get config value before config is loaded` 崩在 Bootstrap。
+**`ballStackSize` 删掉**，改回 `BALL_STACK_SIZE` 常量（堆叠上限本就是注册期固定值）。
+
+> 另外一个同类项 `weightBaseline` 也删了 —— 它被 `BallBehavior.DEFAULT`（`static final`）使用。
+
+### ③ 死配置从 105 个清零
+
+评审统计「217 项里 119 个没有任何调用」，我这边独立统计是 **105 个**（口径差异）。
+根因：批量接线时我的替换计划只列了各文件最显眼的那批常量，
+`BLAZE_*` / `PHANTOM_*` / `CREEPER_*` / `heat.*` / `lens.*` / `roll.*` / `weight.*`
+那一大批**根本没列进去**；另有一批是 `类名.常量` 形式（`BallProspecting.RADIUS`、
+`BallBehavior.MOLTEN_BURN_TICKS`），按文件替换命不中。
+
+**本版全部接上**：
+
+| 批次 | 做法 |
+|---|---|
+| 裸常量（同文件） | 按文件+常量名批量替换 |
+| `类名.常量`（跨文件） | 全仓库替换「类名前缀 + 常量」 |
+| 卡在 `static final` 里的 | 删掉配置项（如 `creeper.maxSwell`、`shriek.substeps`） |
+
+**最终统计：202 项 / 零调用 0 个 / 调用处合计 308 处。**
+
+### ④ 注释改正
+
+原文写着「方法内部会兜底返回默认值」——**那是假的**，取值方法就是直接 `.get()`。
+之所以现在安全，是因为全仓库没有任何一处把 `Config.xxx()` 写进 `static final`。
+已改为如实描述。
+
+### 删掉的配置项汇总（共 15 项）
+
+`pouchMaxBalls`、`clusterMaxBalls`、`ballStackSize`、`weightBaseline`、
+`crossbowBaseVelocity`、`flailSpinPeriodTicks`、`flailRecoverToggleCooldownTicks`、
+`flailRopeTension`、`shriekSpeedForTraits`、`shriekSubsteps`、
+`shockMaxAmplifier`、`creeperMaxSwell`、`creeperThrowBeforeTicks`、
+`thunderThreshold`、`moltenThreshold`
+
+**验证**：编译 `BUILD SUCCESSFUL`；启动无崩溃、配置正常生成（**202 项 / 20.2 KB**）；
+`[旋转工艺] Rotation_Craft 1.2.2.25` 正常加载；验证后已关闭 MC 与 cmd。
 ## 1.2.2.24 —— 删掉 5 个不该做成配置的项
 
 作者 2026-12-04：「把这五个配置项删掉就行，这种东西不用配置」

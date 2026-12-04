@@ -225,7 +225,7 @@ public final class PiglinLure {
         // 于是只有「每刻重新设一次」才能把 activity 稳在 ADMIRE_ITEM ——
         // 隔刻设的话会变成「设 → 被擦 → 设 → 被擦」的一刻一跳（作者报的抽搐的加强版）。
         List<AbstractPiglin> piglins = level.getEntitiesOfClass(AbstractPiglin.class,
-                new net.minecraft.world.phys.AABB(pos, pos).inflate(LURE_RADIUS),
+                new net.minecraft.world.phys.AABB(pos, pos).inflate(Config.piglinLureRadius()),
                 piglin -> piglin.isAlive() && !piglin.isBaby());
         if (piglins.isEmpty()) {
             return;
@@ -279,7 +279,7 @@ public final class PiglinLure {
             //
             //    写 WALK_TARGET 才是正路：brain 自己会走过去，也不用每刻盯。
             //    每 LURE_NAV_INTERVAL 刻重设一次，是防止到达后被 IDLE 的漫步行为改掉。
-            if (piglin.tickCount % LURE_NAV_INTERVAL == 0) {
+            if (piglin.tickCount % Config.piglinLureNavInterval() == 0) {
                 brain.setMemory(MemoryModuleType.WALK_TARGET,
                         new WalkTarget(pos, (float) LURE_SPEED, LURE_CLOSE_ENOUGH));
             }

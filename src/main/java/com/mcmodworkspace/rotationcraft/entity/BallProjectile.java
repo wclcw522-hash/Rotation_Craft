@@ -1,5 +1,7 @@
 package com.mcmodworkspace.rotationcraft.entity;
 
+import com.mcmodworkspace.rotationcraft.Config;
+
 import com.mcmodworkspace.rotationcraft.BallItem;
 import com.mcmodworkspace.rotationcraft.ModEntities;
 
@@ -97,7 +99,7 @@ public class BallProjectile extends BallPhysicsCore {
             long now = capLevel.getGameTime();
             net.minecraft.resources.ResourceKey<Level> dim = capLevel.dimension();
             Long last = BALL_CAP_LAST_CHECK.get(dim);
-            if (now % BALL_CAP_CHECK_INTERVAL == 0L && (last == null || last != now)) {
+            if (now % Config.ballCapCheckInterval() == 0L && (last == null || last != now)) {
                 BALL_CAP_LAST_CHECK.put(dim, now);
                 enforceBallCap(capLevel);
             }

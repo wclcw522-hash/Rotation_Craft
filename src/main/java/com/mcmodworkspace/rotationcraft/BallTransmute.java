@@ -94,7 +94,7 @@ public final class BallTransmute {
                 if (!isStoneLike(state)) {
                     continue;
                 }
-                if (level.getRandom().nextFloat() >= BallBehavior.TRANSMUTE_CHANCE) {
+                if (level.getRandom().nextFloat() >= Config.transmuteChance()) {
                     continue;
                 }
 

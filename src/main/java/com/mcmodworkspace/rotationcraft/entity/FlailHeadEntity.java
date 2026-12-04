@@ -1,5 +1,7 @@
 package com.mcmodworkspace.rotationcraft.entity;
 
+import com.mcmodworkspace.rotationcraft.Config;
+
 import com.mcmodworkspace.rotationcraft.BallBehavior;
 import com.mcmodworkspace.rotationcraft.BallClusterTier;
 import com.mcmodworkspace.rotationcraft.BallExtraTraits;
@@ -175,8 +177,8 @@ public class FlailHeadEntity extends BallProjectile {
      * （附魔、词条、材料差异……）时，只要调 {@link #setMaxRopeLength(double)}，
      * 约束、拖拽、回收全部自动跟着变，不需要再改别处。</p>
      */
-    private double maxRopeLength = FlailItem.MAX_LINE_LENGTH;
-    private double ropeLimit = FlailItem.MAX_LINE_LENGTH;
+    private double maxRopeLength = Config.flailMaxLineLength();
+    private double ropeLimit = Config.flailMaxLineLength();
 
     /**
      * 锤头最长寿命（刻）= 5 分钟。
@@ -200,7 +202,7 @@ public class FlailHeadEntity extends BallProjectile {
      *
      * <p>所以给带【尖啸】的锤头把**判定**阈值放宽到 40 格留出余量。
      * <b>实际约束仍是 30 格</b>（{@code maxRopeLength} / {@code ropeLimit} 都不动），
-     * 物品面板上的「线长 30」也照旧来自 {@code FlailItem.MAX_LINE_LENGTH} ——
+     * 物品面板上的「线长 30」也照旧来自 {@code Config.flailMaxLineLength()} ——
      * 玩家看到的数字、和锤头真正停下的位置，都没有变。</p>
      */
     private static final double SHRIEK_SNAP_THRESHOLD = 40.0D;
@@ -488,7 +490,7 @@ public class FlailHeadEntity extends BallProjectile {
             returnFlailAndDiscard();
             return;
         }
-        if (this.tickCount > MAX_HEAD_LIFE) {
+        if (this.tickCount > Config.flailMaxHeadLife()) {
             returnFlailAndDiscard();
             return;
         }
@@ -518,7 +520,7 @@ public class FlailHeadEntity extends BallProjectile {
                 tickFlying();
 
                 // ===== 掷出者走近 ⇒ 自动开始回收（作者 2026-10-30 指定）=====
-                if (this.tickCount >= RECOVER_LOCK_TICKS
+                if (this.tickCount >= Config.flailRecoverLockTicks()
                         && this.getOwner() instanceof LivingEntity autoOwner
                         && this.getBoundingBox().inflate(0.2D)
                                 .intersects(autoOwner.getBoundingBox())) {
@@ -610,8 +612,8 @@ public class FlailHeadEntity extends BallProjectile {
                 .add(0.0D, SPIN_HEIGHT, 0.0D);
 
         return center
-                .add(flatLook.scale(SPIN_RADIUS * Math.cos(angle)))
-                .add(up.scale(SPIN_RADIUS * Math.sin(angle)));
+                .add(flatLook.scale(Config.flailSpinRadius() * Math.cos(angle)))
+                .add(up.scale(Config.flailSpinRadius() * Math.sin(angle)));
     }
 
     /**
@@ -718,7 +720,7 @@ public class FlailHeadEntity extends BallProjectile {
         Vec3 right = new Vec3(-flatLook.z, 0.0D, flatLook.x);
         return owner.position()
                 .add(right.scale(owner.getBbWidth() * 0.5D))
-                .add(0.0D, SPIN_HEIGHT + SPIN_RADIUS, 0.0D);
+                .add(0.0D, SPIN_HEIGHT + Config.flailSpinRadius(), 0.0D);
     }
 
     /**
@@ -760,7 +762,7 @@ public class FlailHeadEntity extends BallProjectile {
     public double effectiveSpeed() {
         if (this.stage() == Stage.SPIN) {
             // 周长 = 2πr；每圈 SPIN_STEP / (2π) 个 tick
-            double circumference = 2.0D * Math.PI * SPIN_RADIUS;
+            double circumference = 2.0D * Math.PI * Config.flailSpinRadius();
             double ticksPerLoop = (2.0D * Math.PI) / SPIN_STEP;
             double speed = circumference / Math.max(1.0D, ticksPerLoop);
             // 兜底：至少让伤害有个下限（否则比值仍然接近 0）

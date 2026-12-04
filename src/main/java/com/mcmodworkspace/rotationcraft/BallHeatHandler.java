@@ -1,5 +1,7 @@
 package com.mcmodworkspace.rotationcraft;
 
+import com.mcmodworkspace.rotationcraft.Config;
+
 import net.minecraft.core.BlockPos;
 import java.util.UUID;
 import net.minecraft.core.particles.ParticleTypes;
@@ -100,25 +102,25 @@ public final class BallHeatHandler {
         // 现在给一个 HEAT_DECAY_DELAY_TICKS 的宽限窗口：只要还在被持续加热（或间歇加热），
         // 这 20 刻内都不会掉。宽限用完之后才按 PLAYER_HEAT_DECAY 正常降温。
         int lastHeated = living.getData(ModAttachments.LAST_HEATED_TICK.get());
-        if (living.tickCount - lastHeated <= BallProspecting.HEAT_DECAY_DELAY_TICKS) {
+        if (living.tickCount - lastHeated <= Config.heatDecayDelayTicks()) {
             return;
         }
 
         // 泡在水里散热快得多（作者指定：10 倍速）
-        float decay = BallProspecting.PLAYER_HEAT_DECAY;
+        float decay = Config.heatPlayerDecay();
         if (living.isInWaterOrRain()) {
-            decay *= BallProspecting.WATER_DECAY_MULTIPLIER;
+            decay *= Config.heatWaterDecayMultiplier();
         }
 
         float next = Math.max(0.0F, heat - decay);
         living.setData(ModAttachments.PROSPECTING_HEAT.get(), next);
 
         // 仍在着火阈值之上就续燃，直到降回 100 以下（作者指定）
-        if (next > BallProspecting.PLAYER_HEAT_IGNITE) {
+        if (next > Config.heatPlayerIgnite()) {
             living.igniteForTicks(IGNITE_TICKS);
         }
 
-        emitHeatParticles(living, next / BallProspecting.PLAYER_HEAT_IGNITE);
+        emitHeatParticles(living, next / Config.heatPlayerIgnite());
     }
 
     /**
@@ -181,7 +183,7 @@ public final class BallHeatHandler {
         }
         if (living.level() instanceof ServerLevel level) {
             // 效果挂在自己身上，归属也算自己 —— 这是「自己的盔甲把自己烫了」
-            MoltenBurnEffect.applyMoltenBurn(level, living, living, BallBehavior.MOLTEN_BURN_TICKS);
+            MoltenBurnEffect.applyMoltenBurn(level, living, living, Config.moltenBurnTicks());
         }
     }
 
@@ -240,7 +242,7 @@ public final class BallHeatHandler {
                     // ===== 可破坏的金属矿 / 粗矿块：攒够阈值就被烤熟破坏 =====
                     // 判据是「是矿 **且** 能解析出金属产物」—— 判不出产物就不爆，
                     // 免得退回按原版掉落表掉出方块本身（作者 2026-10-08 报的）。
-                    float threshold = ProspectingHeatData.BREAK_THRESHOLD
+                    float threshold = Config.heatBreakThreshold()
                             * thresholdMultiplier(state);
                     if (data.settle(pos, gameTime, threshold)) {
                         burstOre(level, pos, data);
@@ -292,7 +294,7 @@ public final class BallHeatHandler {
      */
     private static float thresholdMultiplier(BlockState state) {
         String path = state.getBlock().builtInRegistryHolder().key().identifier().getPath();
-        return path.contains("raw") ? ProspectingHeatData.RAW_BLOCK_THRESHOLD_MULTIPLIER : 1.0F;
+        return path.contains("raw") ? Config.heatRawBlockMultiplier() : 1.0F;
     }
 
     /**

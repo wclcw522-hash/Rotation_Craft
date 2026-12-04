@@ -80,7 +80,7 @@ public class MoltenBurnEffect extends MobEffect {
         // 一直烧着 —— 顶起剩余燃烧时间，别让它自然灭
         entity.setRemainingFireTicks(Math.max(entity.getRemainingFireTicks(), REFRESH_FIRE_TICKS));
 
-        if (entity.tickCount % DAMAGE_INTERVAL == 0) {
+        if (entity.tickCount % Config.moltenBurnDamageInterval() == 0) {
             hurt(level, entity, amplifier, null);
         }
         return true;

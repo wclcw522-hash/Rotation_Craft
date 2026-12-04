@@ -110,7 +110,7 @@ public final class BallLens {
                     //    写进去的真实 UUID → 矿被烤熟时反查不到人 → 成就「这真的科学吗？」发不出去。
                     //    透镜攒的热照常生效，只是不认领归属（真正烤熟它的人是球的主人）。
                     // 【透镜】触发概率（当前 100% 必触发；以后调这个常量即可）
-                    data.addHeat(pos, HEAT_PER_STEP, now, "");
+                    data.addHeat(pos, Config.lensHeatPerStep(), now, "");
 
                     // 金属与矿物方块只积热，不冒火也不点燃（作者指定）
                     if (BallProspecting.isMetalOre(level, state) || BallProspecting.isHeatAbsorbing(level, state)) {
@@ -118,10 +118,10 @@ public final class BallLens {
                     }
 
                     float heat = data.getHeat(pos);
-                    if (heat >= IGNITE_HEAT) {
+                    if (heat >= Config.lensIgniteHeat()) {
                         // 【透镜】触发概率（当前 100% 必触发；以后调这个常量即可）
                         lightFire(level, pos, state);
-                    } else if (heat >= FLAME_PARTICLE_HEAT) {
+                    } else if (heat >= Config.lensFlameHeat()) {
                         // 冒火焰粒子：从方块顶面往上飘
                         level.sendParticles(ParticleTypes.FLAME,
                                 pos.getX() + 0.5D, pos.getY() + 1.05D, pos.getZ() + 0.5D,
@@ -142,7 +142,7 @@ public final class BallLens {
             }
             // 【透镜】触发概率（当前 100% 必触发；以后调这个常量即可）
             float heat = living.getData(ModAttachments.PROSPECTING_HEAT.get());
-            float next = Math.min(heat + LIVING_HEAT_PER_STEP, BallHeatHandler.MAX_LIVING_HEAT);
+            float next = Math.min(heat + Config.lensHeatPerStep(), BallHeatHandler.MAX_LIVING_HEAT);
             living.setData(ModAttachments.PROSPECTING_HEAT.get(), next);
             // ⚠️ 必须刷新「最后加热刻」—— 否则既有系统会立刻把它当成「没在被加热」，
             //    按降温处理，等于白加热（玩家热量那条链路靠这个时间戳判断升温还是降温）。

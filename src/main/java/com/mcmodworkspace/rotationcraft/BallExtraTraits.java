@@ -101,9 +101,9 @@ public final class BallExtraTraits {
 
     /** 蜜蜂血量在 tooltip 里的显示文本（3.0 → "3"） */
     public static String beeHealthText() {
-        return BEE_HEALTH == Math.round(BEE_HEALTH)
-                ? String.valueOf((int) BEE_HEALTH)
-                : String.valueOf(BEE_HEALTH);
+        return Config.beeHealth() == Math.round(Config.beeHealth())
+                ? String.valueOf((int) Config.beeHealth())
+                : String.valueOf(Config.beeHealth());
     }
 
     /** 【尖刺】：滴水石锥的数量 —— 8 个方向 */
@@ -187,11 +187,11 @@ public final class BallExtraTraits {
                 continue;
             }
             double angle = (Math.PI * 2.0D / count) * i;
-            bee.snapTo(victim.getX() + Math.cos(angle) * BEE_SPAWN_RADIUS,
+            bee.snapTo(victim.getX() + Math.cos(angle) * Config.beeSpawnRadius(),
                     victim.getY() + 1.0D,
-                    victim.getZ() + Math.sin(angle) * BEE_SPAWN_RADIUS,
+                    victim.getZ() + Math.sin(angle) * Config.beeSpawnRadius(),
                     victim.getYRot(), 0.0F);
-            bee.setHealth(BEE_HEALTH);          // 属性里已经给了 3 点，这里只是补齐当前血量
+            bee.setHealth(Config.beeHealth());          // 属性里已经给了 3 点，这里只是补齐当前血量
             bee.setSummoner(summoner);          // 召唤者 = 球的主人（它绝不打他）
             // 【穿甲】联动：源球带【穿甲】时，蜜蜂咬的这一口也走「真实物理伤害」
             bee.setTruePhysical(truePhysical);
@@ -346,7 +346,7 @@ public final class BallExtraTraits {
         //
         //   **球本体（没有绳子）完全不受影响** —— 它没有「线长」这回事，
         //   下面这个 instanceof 不进，`range` 仍是 256。
-        double range = SHRIEK_MAX_RANGE;
+        double range = Config.shriekMaxRange();
         if (ball instanceof com.mcmodworkspace.rotationcraft.entity.FlailHeadEntity ropeHead) {
             // 屏障立在「以主人为圆心、半径 = 线长」的那个球面上 —— 所以量的是**剩余绳长**：
             // 锤头此刻离主人 d 格，它最多还能往外飞 (线长 - d) 格，而不是固定 30 格。

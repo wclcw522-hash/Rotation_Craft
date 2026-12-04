@@ -133,7 +133,14 @@ public final class BallThunder {
     public static void release(ServerLevel level, BallPhysicsCore source, boolean truePhysical) {
         // 【引雷120】触发概率（当前 100% 必触发；以后调这个常量即可）
         RandomSource random = level.getRandom();
-        int boltCount = Config.thunderMinBolts() + random.nextInt(Config.thunderMaxBolts() - Config.thunderMinBolts() + 1);
+        // ⚠️ **范围必须在消费点自己校正**，不能只指望 Config.thunderMaxBolts() 里的 clamp
+        //    （外部评审 2026-12-04：min 设得比 max 大时 nextInt 的参数会变 0 或负数，
+        //      抛 IllegalArgumentException 直接崩服）。这里显式取 lo/hi 双保险。
+        int lo = Config.thunderMinBolts();
+        int hi = Config.thunderMaxBolts();
+        int boltLow = Math.min(lo, hi);
+        int boltHigh = Math.max(lo, hi);
+        int boltCount = boltLow + random.nextInt(boltHigh - boltLow + 1);
 
         List<Candidate> candidates = collect(level, source);
         Vec3 origin = source.position();
@@ -333,7 +340,7 @@ public final class BallThunder {
                 // 判定用本模组的热量 attachment —— 被感应球烤着火的才算，
                 // 普通火把点着的不算加成分。
                 Float heat = living.getData(ModAttachments.PROSPECTING_HEAT.get());
-                if (living.isOnFire() && heat != null && heat > BallProspecting.PLAYER_HEAT_IGNITE) {
+                if (living.isOnFire() && heat != null && heat > Config.heatPlayerIgnite()) {
                     score += SCORE_ON_FIRE_BONUS;
                 }
                 return score;

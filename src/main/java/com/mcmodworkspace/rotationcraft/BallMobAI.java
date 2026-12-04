@@ -330,7 +330,7 @@ public final class BallMobAI {
             PHANTOM_LAST_PICKUP.remove(phantom.getUUID());
             return false;
         }
-        return elapsed < PHANTOM_PICKUP_COOLDOWN_TICKS;
+        return elapsed < Config.phantomPickupCooldownTicks();
     }
 
     /** 读幻翼当前阶段 */
@@ -472,7 +472,7 @@ public final class BallMobAI {
      * {@code target.getBbHeight()} 会 NPE。</p>
      */
     private static double mobAimDrop(LivingEntity target) {
-        return target == null ? 0.0D : target.getBbHeight() * AIM_DROP_RATIO;
+        return target == null ? 0.0D : target.getBbHeight() * Config.aimDropRatio();
     }
 
     /**
@@ -489,7 +489,7 @@ public final class BallMobAI {
         // ⚠️ 这一行是【B 区 · 特殊规则】的分流口：烈焰人不走通用概率。
         //    调【A 区】的 PICKUP_CHANCE 时，烈焰人必须保持它自己的 30%。
         if (mob instanceof Blaze) {
-            return BLAZE_PICKUP_CHANCE;
+            return Config.blazePickupChance();
         }
         // ↓ 只有走到这里才是【A 区 · 通用规则】—— 改动只影响普通怪
         return Config.mobPickupChance() * Config.mobPickupTryInterval();
@@ -766,9 +766,9 @@ public final class BallMobAI {
     /** 各难度下的接球概率 */
     private static float catchChanceFor(Difficulty difficulty) {
         return switch (difficulty) {
-            case PEACEFUL, EASY -> CATCH_CHANCE_EASY;
-            case NORMAL -> CATCH_CHANCE_NORMAL;
-            case HARD -> CATCH_CHANCE_HARD;
+            case PEACEFUL, EASY -> Config.mobCatchChanceEasy();
+            case NORMAL -> Config.mobCatchChanceNormal();
+            case HARD -> Config.mobCatchChanceHard();
         };
     }
 
@@ -854,12 +854,12 @@ public final class BallMobAI {
         if (mob instanceof Blaze) {
             Vec3 center = mob.getBoundingBox().getCenter();
             pickupBox = new AABB(
-                    center.x - BLAZE_PICKUP_XZ / 2.0D,
-                    center.y - BLAZE_PICKUP_Y / 2.0D,
-                    center.z - BLAZE_PICKUP_XZ / 2.0D,
-                    center.x + BLAZE_PICKUP_XZ / 2.0D,
-                    center.y + BLAZE_PICKUP_Y / 2.0D,
-                    center.z + BLAZE_PICKUP_XZ / 2.0D);
+                    center.x - Config.blazePickupXZ() / 2.0D,
+                    center.y - Config.blazePickupY() / 2.0D,
+                    center.z - Config.blazePickupXZ() / 2.0D,
+                    center.x + Config.blazePickupXZ() / 2.0D,
+                    center.y + Config.blazePickupY() / 2.0D,
+                    center.z + Config.blazePickupXZ() / 2.0D);
         } else {
             pickupBox = mob.getBoundingBox().inflate(Config.mobPickupRadius());
         }
@@ -1310,7 +1310,7 @@ public final class BallMobAI {
             return false;
         }
         List<ItemStack> bag = blazeBag(blaze);
-        int room = BLAZE_MAX_BALLS - bag.size();
+        int room = Config.blazeMaxBalls() - bag.size();
         // 一次收不完就整份拒绝 —— 别收一半、又把来源吞了
         if (stack.getCount() > room) {
             return false;
@@ -1508,9 +1508,9 @@ public final class BallMobAI {
         // 放在下面那几条通用判据之前 —— 它有自己的概率与数量，
         // 不共用 CARRY_CHANCE，也不受「主手必须空着」那条限制（它的球本来就不走主手）。
         if (mob instanceof Blaze blaze) {
-            if (random.nextFloat() < BLAZE_CARRY_CHANCE) {
-                int count = BLAZE_CARRY_MIN
-                        + random.nextInt(BLAZE_CARRY_MAX - BLAZE_CARRY_MIN + 1);
+            if (random.nextFloat() < Config.blazeCarryChance()) {
+                int count = Config.blazeCarryMin()
+                        + random.nextInt(Config.blazeCarryMax() - Config.blazeCarryMin() + 1);
                 for (int i = 0; i < count; i++) {
                     ItemStack one = randomBallFor(mob, random);
                     if (!one.isEmpty()) {
@@ -1647,7 +1647,7 @@ public final class BallMobAI {
         //    **永远打不出一颗球**，只有正好 12 颗时才进得了开火分支。
         if (mob instanceof Blaze blaze) {
             // 判「要不要继续捡」看的是**球袋**，不是主手 —— 球袋没满就一直捡
-            boolean hasRoom = blazeBag(blaze).size() < BLAZE_MAX_BALLS;
+            boolean hasRoom = blazeBag(blaze).size() < Config.blazeMaxBalls();
             if (hasRoom && mob.tickCount % Config.mobPickupTryInterval() == 0) {
                 tryPickUpBall(mob);
             }
@@ -1740,13 +1740,13 @@ public final class BallMobAI {
      */
     private static int rollChargeLevel(Mob mob, int maxLevel) {
         float roll = mob.getRandom().nextFloat();
-        if (roll < MOB_CHARGE_NONE_CHANCE) {
+        if (roll < Config.mobChargeNoneChance()) {
             return 0;
         }
-        if (roll < MOB_CHARGE_NONE_CHANCE + MOB_CHARGE_ONE_CHANCE) {
+        if (roll < Config.mobChargeNoneChance() + Config.mobChargeOneChance()) {
             return Math.min(1, maxLevel);
         }
-        if (roll < MOB_CHARGE_NONE_CHANCE + MOB_CHARGE_ONE_CHANCE + MOB_CHARGE_TWO_CHANCE) {
+        if (roll < Config.mobChargeNoneChance() + Config.mobChargeOneChance() + Config.mobChargeTwoChance()) {
             return Math.min(2, maxLevel);
         }
         return maxLevel;
@@ -1871,7 +1871,7 @@ public final class BallMobAI {
         //    把瞄准点压低量（约 0.4~0.9 格）完全盖过去了，作者连报两次
         //    「y 轴太高、从头上飞过去」。现在三个系数都提成了常量
         //    （见 AIM_LIFT_BASE / AIM_LIFT_PER_BLOCK / AIM_LIFT_MAX），只留一丝弧线。
-        double lift = Math.min(AIM_LIFT_MAX, AIM_LIFT_BASE + horizontal * AIM_LIFT_PER_BLOCK);
+        double lift = Math.min(Config.aimLiftMax(), Config.aimLiftBase() + horizontal * Config.aimLiftPerBlock());
         ball.shoot(dx, dy + horizontal * lift, dz, velocity, profile.inaccuracy());
         // 伤害同样按「最终速度 / 无蓄力速度」缩放 —— 与玩家投掷一字不差
         ball.setDamage(profile.damage() * (velocity / baseVelocity));
@@ -1958,9 +1958,9 @@ public final class BallMobAI {
         //  · 距玩家 10 格 → 按 0 级蓄力扔出
         //  · 扔完回普通 → 它会自己飞回天上（不攻击，见 onPhantomAttackPlayer）
         if (phase == PHANTOM_PHASE_BOMB) {
-            if (phantom.tickCount % PHANTOM_GLOW_REFRESH == 0) {
+            if (phantom.tickCount % Config.phantomGlowRefresh() == 0) {
                 phantom.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                        net.minecraft.world.effect.MobEffects.GLOWING, PHANTOM_GLOW_TICKS, 0, false, false));
+                        net.minecraft.world.effect.MobEffects.GLOWING, Config.phantomGlowTicks(), 0, false, false));
             }
             // ⚠️⚠️ **必须自己把方向掰向玩家**（作者 2026-10-11 报「投弹俯冲之后无法扔出球」）。
             //
@@ -1971,12 +1971,12 @@ public final class BallMobAI {
                     .add(0.0D, target.getBbHeight() * 0.5D, 0.0D)
                     .subtract(phantom.position());
             if (toPlayer.lengthSqr() > 1.0E-4D) {
-                double speed = Math.min(PHANTOM_BOMB_MAX_SPEED,
-                        Math.max(phantom.getDeltaMovement().length() * PHANTOM_BOMB_ACCEL,
-                                PHANTOM_BOMB_MIN_SPEED));
+                double speed = Math.min(Config.phantomBombMaxSpeed(),
+                        Math.max(phantom.getDeltaMovement().length() * Config.phantomBombAccel(),
+                                Config.phantomBombMinSpeed()));
                 phantom.setDeltaMovement(toPlayer.normalize().scale(speed));
             }
-            if (phantom.distanceTo(target) <= PHANTOM_BOMB_THROW_DISTANCE) {
+            if (phantom.distanceTo(target) <= Config.phantomBombThrowDistance()) {
                 // 作者 2026-10-12 指定：**不要蓄力等级**，按 0 级蓄力扔出。
                 // 伤害来源只保留「叠加的幻翼速度」（见下面 factor 那段），
                 // 所以原来那句按 chargeLevels() 取等级的做法去掉了。
@@ -1992,11 +1992,11 @@ public final class BallMobAI {
                 if (thrown != null) {
                     Vec3 aimAt = target.position()
                             .add(0.0D, target.getBbHeight() * 0.5D, 0.0D)
-                            .add(target.getDeltaMovement().scale(PHANTOM_LEAD_TICKS));
+                            .add(target.getDeltaMovement().scale(Config.phantomLeadTicks()));
                     Vec3 dir = aimAt.subtract(thrown.position());
                     if (dir.lengthSqr() > 1.0E-4D) {
                         double factor = 1.0D
-                                + phantom.getDeltaMovement().length() * PHANTOM_SPEED_BONUS;
+                                + phantom.getDeltaMovement().length() * Config.phantomSpeedBonus();
                         double boosted = thrown.getDeltaMovement().length() * factor;
                         thrown.setDeltaMovement(dir.normalize().scale(boosted));
                         // ⚠️ **伤害也要跟着涨**：throwBall 里那句
@@ -2021,15 +2021,15 @@ public final class BallMobAI {
             // 强上抬：竖直速度拉到下限，水平压一半（别一边爬一边撞玩家）
             Vec3 climb = phantom.getDeltaMovement();
             phantom.setDeltaMovement(climb.x * 0.5D,
-                    Math.max(climb.y, PHANTOM_CLIMB_SPEED), climb.z * 0.5D);
+                    Math.max(climb.y, Config.phantomClimbSpeed()), climb.z * 0.5D);
             // 爬到 40 格 **或** 3 秒到了 → 转入下一阶段（先到哪个算哪个）
             //
             // ⚠️ 3 秒兜底不能省：爬升期间原版 PhantomSweepAttackGoal 每刻还在把速度
             //    朝玩家（在下方）拉 20%，万一压不过它，只靠高度判据会卡在半空出不来。
             Integer startedAt = PHANTOM_CLIMB_START.get(phantom.getUUID());
-            boolean high = phantom.getY() > target.getY() + PHANTOM_CLIMB_HEIGHT;
+            boolean high = phantom.getY() > target.getY() + Config.phantomClimbHeight();
             boolean timeout = startedAt != null
-                    && phantom.tickCount - startedAt >= PHANTOM_CLIMB_TICKS;
+                    && phantom.tickCount - startedAt >= Config.phantomClimbTicks();
             if (high || timeout) {
                 setPhantomPhase(phantom, retreating ? PHANTOM_PHASE_NORMAL : PHANTOM_PHASE_BOMB);
             }
@@ -2068,10 +2068,10 @@ public final class BallMobAI {
             //    在这里写 deltaMovement 就是当刻的最终速度，**不会被覆盖**。
             Vec3 toBall = found.position().add(0.0D, 0.5D, 0.0D).subtract(phantom.position());
             if (toBall.lengthSqr() > 1.0E-4D) {
-                phantom.setDeltaMovement(toBall.normalize().scale(PHANTOM_BALL_CHASE_SPEED));
+                phantom.setDeltaMovement(toBall.normalize().scale(Config.phantomBallChaseSpeed()));
             }
             // 贴上就 100% 捡起 —— 不走那套随机判定
-            if (phantom.distanceToSqr(found) <= PHANTOM_PICKUP_RANGE_SQR) {
+            if (phantom.distanceToSqr(found) <= Config.phantomPickupRangeSqr()) {
                 // 两种形态各有各的拾取入口
                 if (found instanceof BallProjectile ball) {
                     pickUpBall(phantom, ball);
@@ -2112,7 +2112,7 @@ public final class BallMobAI {
         if (toTarget.lengthSqr() < 1.0E-4D) {
             return true;   // 已经重叠了，算它冲到了
         }
-        return vel.normalize().dot(toTarget.normalize()) > PHANTOM_DIVE_ALIGN;
+        return vel.normalize().dot(toTarget.normalize()) > Config.phantomDiveAlign();
     }
 
     /**
@@ -2123,10 +2123,10 @@ public final class BallMobAI {
      */
     private static @Nullable Entity findBallNear(Phantom phantom, LivingEntity target) {
         AABB area = new AABB(
-                target.getX() - PHANTOM_BALL_SEARCH_RADIUS, target.getY() - PHANTOM_BALL_SEARCH_RADIUS,
-                target.getZ() - PHANTOM_BALL_SEARCH_RADIUS,
-                target.getX() + PHANTOM_BALL_SEARCH_RADIUS, target.getY() + PHANTOM_BALL_SEARCH_RADIUS,
-                target.getZ() + PHANTOM_BALL_SEARCH_RADIUS);
+                target.getX() - Config.phantomBallSearchRadius(), target.getY() - Config.phantomBallSearchRadius(),
+                target.getZ() - Config.phantomBallSearchRadius(),
+                target.getX() + Config.phantomBallSearchRadius(), target.getY() + Config.phantomBallSearchRadius(),
+                target.getZ() + Config.phantomBallSearchRadius());
         // ⚠️⚠️ **两种形态都要认**（作者 2026-10-11 报「幻翼功能未实现」的根因）。
         //
         //    这里原来只查 `BallProjectile` —— 而模组里其它所有捡球路径
@@ -2247,7 +2247,7 @@ public final class BallMobAI {
         //    现象就是作者说的「在攻击间隔里攒满 12 球没有立即发起攻击」。
         //    （那时它也没进入着火形态，因为原版那套攻击还没被驱动。）
         int bagCount = blazeBag(blaze).size();
-        if (end != null && now < end && bagCount < BLAZE_MAX_BALLS) {
+        if (end != null && now < end && bagCount < Config.blazeMaxBalls()) {
             return;
         }
 
@@ -2255,9 +2255,9 @@ public final class BallMobAI {
         if (left == null || left < 0) {
             int balls = blazeBag(blaze).size();
             // < 3 → 用烈焰弹补足到 3 发；>= 3 → 有多少打多少（发完为止）
-            int shots = balls >= BLAZE_BURST_MIN ? balls : BLAZE_BURST_MIN;
+            int shots = balls >= Config.blazeBurstMin() ? balls : Config.blazeBurstMin();
             // 攒满 12 颗时**不进蓄力**，立刻开火（作者指定：满 12 结束当前攻击冷却，然后轮流发射）
-            int delay = balls >= BLAZE_MAX_BALLS ? 0 : BLAZE_CHARGE_TICKS;
+            int delay = balls >= Config.blazeMaxBalls() ? 0 : Config.blazeChargeTicks();
             blaze.setData(ModAttachments.BALL_CHARGE_LEVEL.get(), shots);
             blaze.setData(ModAttachments.BALL_CHARGE_END.get(), now + delay);
             left = shots;
@@ -2289,7 +2289,7 @@ public final class BallMobAI {
         blaze.setData(ModAttachments.BALL_CHARGE_LEVEL.get(), remaining);
         // 一轮打完 → 进冷却；否则按原版的 6 刻间隔继续
         blaze.setData(ModAttachments.BALL_CHARGE_END.get(),
-                now + (remaining <= 0 ? BLAZE_COOLDOWN_TICKS : BLAZE_SHOT_INTERVAL));
+                now + (remaining <= 0 ? Config.blazeCooldownTicks() : Config.blazeShotInterval()));
         if (remaining <= 0) {
             blaze.setData(ModAttachments.BALL_CHARGE_LEVEL.get(), -1);
         }
@@ -2359,8 +2359,8 @@ public final class BallMobAI {
         // 还没开始蓄 → 定下这一轮：固定 1 秒、等级 = 最大蓄力 × 2
         if (end == null || end <= 0) {
             int maxLevel = Math.max(1, BallBehavior.profileFor(hand).chargeLevels());
-            creaking.setData(ModAttachments.BALL_CHARGE_LEVEL.get(), maxLevel * CREAKING_CHARGE_LEVEL_TIMES);
-            creaking.setData(ModAttachments.BALL_CHARGE_END.get(), now + CREAKING_CHARGE_TICKS);
+            creaking.setData(ModAttachments.BALL_CHARGE_LEVEL.get(), maxLevel * Config.creakingChargeLevelTimes());
+            creaking.setData(ModAttachments.BALL_CHARGE_END.get(), now + Config.creakingChargeTicks());
             return;
         }
 
@@ -2440,7 +2440,7 @@ public final class BallMobAI {
         for (int i = 0; i < balls.size(); i++) {
             positions.add(blazeRodTip(blaze, i));
         }
-        MobBallDisplay.ensureMulti(blaze, balls, positions, BLAZE_ROD_BALL_SCALE);
+        MobBallDisplay.ensureMulti(blaze, balls, positions, Config.blazeRodBallScale());
     }
 
     /**
@@ -2491,7 +2491,7 @@ public final class BallMobAI {
             mz = Mth.sin(angle) * 5.0F;
         }
 
-        double tipY = my + BLAZE_ROD_LENGTH;
+        double tipY = my + Config.blazeRodLength();
         return new Vec3(
                 blaze.getX() - mx / 16.0D,
                 blaze.getY() + MODEL_Y_LIFT - tipY / 16.0D,

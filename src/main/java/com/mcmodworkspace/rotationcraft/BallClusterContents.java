@@ -196,7 +196,7 @@ public record BallClusterContents(ItemStack icon, List<ItemStack> balls) {
 
     /** 这一堆还装得下吗 */
     public boolean hasRoom() {
-        return this.balls.size() < Config.clusterMaxBalls();
+        return this.balls.size() < MAX_BALLS;
     }
 
     /**
@@ -220,7 +220,7 @@ public record BallClusterContents(ItemStack icon, List<ItemStack> balls) {
      * <p>塞完重新按耐久升序排一次（见类注释里的排序约定）。</p>
      */
     public BallClusterContents withAdded(ItemStack ball) {
-        if (ball.isEmpty() || this.balls.size() >= Config.clusterMaxBalls()
+        if (ball.isEmpty() || this.balls.size() >= MAX_BALLS
                 || BallClusterItem.isCluster(ball)
                 || BallPouchItem.isPouch(ball)
                 || !BallAmmo.isBall(ball)) {
@@ -232,7 +232,7 @@ public record BallClusterContents(ItemStack icon, List<ItemStack> balls) {
         }
         List<ItemStack> next = new ArrayList<>(this.balls);
         // 一颗一个元素；装不下的部分留在原栈里（调用方靠返回值判断成没成）
-        int room = Config.clusterMaxBalls() - next.size();
+        int room = MAX_BALLS - next.size();
         int add = Math.min(ball.getCount(), room);
         for (int i = 0; i < add; i++) {
             next.add(ball.copyWithCount(1));

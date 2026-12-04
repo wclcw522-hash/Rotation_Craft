@@ -1,5 +1,7 @@
 package com.mcmodworkspace.rotationcraft;
 
+import com.mcmodworkspace.rotationcraft.Config;
+
 import com.mcmodworkspace.rotationcraft.entity.BallEnderpearl;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -251,7 +253,7 @@ public final class BallBehavior {
         // 雪球类默认带「融化200」：热量攒到 200 就化掉
         override(Items.SNOWBALL, DEFAULT
                 .withRarity(20)
-                .withMelt(DEFAULT_MELT_THRESHOLD));
+                .withMelt(Config.defaultMeltThreshold()));
         // 【移形换位】（「其它特殊」类，作者 2026-10-13 指定）——
         // 珍珠击中其它生物时与它换位，原有的瞬移效果保留。实现见 entity/BallEnderpearl。
         override(Items.ENDER_PEARL, DEFAULT
@@ -319,7 +321,7 @@ public final class BallBehavior {
                 .withBounce(4)
                 .withRarity(0)
                 .withSense(DEFAULT_SENSE_LEVEL)
-                .withMagnet(BallProspecting.MAGNET_RADIUS)
+                .withMagnet(Config.prospectMagnetRadius())
                 // 【熔融80】（作者 2026-10-14 指定，原为共享常量 MOLTEN_THRESHOLD = 120）
                 .withMolten(40)   // 作者 2026-10-18：80 -> 40
                 .withSound(BallSound.of(SoundEvents.ANVIL_HIT, SoundEvents.ANVIL_HIT, 0.3F)));
@@ -331,9 +333,9 @@ public final class BallBehavior {
                 .withToughness(NOT_TOUGH)
                 .withBounce(0)
                 .withRarity(20)
-                .withCooldown(SNOWBALL_QUESTION_COOLDOWN)
+                .withCooldown(Config.snowballQuestionCooldown())
                 .withSoundType(SoundType.SNOW)
-                .withMelt(DEFAULT_MELT_THRESHOLD)
+                .withMelt(Config.defaultMeltThreshold())
                 .withDrops(List.of(new BallDrop(ModItems.RUBBLE.get(), 1, 1, 0.10F))));
 
         // ===== 「雪球？（铁粒）」：不坚固、重量 5、伤害 3、带【感应】 =====
@@ -345,10 +347,10 @@ public final class BallBehavior {
                 .withToughness(NOT_TOUGH)
                 .withBounce(0)
                 .withRarity(20)
-                .withCooldown(SNOWBALL_QUESTION_COOLDOWN)
+                .withCooldown(Config.snowballQuestionCooldown())
                 .withSoundType(SoundType.SNOW)
                 .withSense(DEFAULT_SENSE_LEVEL)
-                .withMelt(DEFAULT_MELT_THRESHOLD)
+                .withMelt(Config.defaultMeltThreshold())
                 .withMagnetic(true)
                 .withDrops(List.of(new BallDrop(Items.IRON_NUGGET, 1, 2, 0.90F))));
 
@@ -378,10 +380,10 @@ public final class BallBehavior {
                 .withToughness(NOT_TOUGH)
                 .withBounce(0)
                 .withRarity(20)
-                .withCooldown(SNOWBALL_QUESTION_COOLDOWN)
+                .withCooldown(Config.snowballQuestionCooldown())
                 .withSoundType(SoundType.SNOW)
-                .withMelt(DEFAULT_MELT_THRESHOLD)
-                .withTransmute(TRANSMUTE_CHANCE)
+                .withMelt(Config.defaultMeltThreshold())
+                .withTransmute(Config.transmuteChance())
                 .withDrops(List.of(new BallDrop(Items.GOLD_NUGGET, 1, 2, 0.60F))));
 
         // ===== 2.6.0 四颗新球（作者 2026-10-07 指定）=====
@@ -448,7 +450,7 @@ public final class BallBehavior {
                 .withChargeLevels(3)
                 .withRarity(3)
                 .withPenetration(3)
-                .withBreaker(BREAKER_BUDGET).withFlag(BallProfile.FLAG_LENS)
+                .withBreaker(Config.breakerBudget()).withFlag(BallProfile.FLAG_LENS)
                 .withSoundType(SoundType.STONE));
 
         // ===== 红石球（作者 2026-10-10 指定）=====
@@ -496,11 +498,11 @@ public final class BallBehavior {
                 .withBounce(0)
                 .withChargeLevels(6)
                 .withRarity(20)
-                .withCooldown(SNOWBALL_QUESTION_COOLDOWN)
+                .withCooldown(Config.snowballQuestionCooldown())
                 .withFlag(BallProfile.FLAG_ILLUMINATE)
                 .withSoundType(SoundType.SNOW)
                 // 雪球系的惯例：热量攒到 200 就化掉（雪球系 5 颗 —— 碎石/铁粒/金粒/红石/铜粒 —— 都有）
-                .withMelt(DEFAULT_MELT_THRESHOLD)
+                .withMelt(Config.defaultMeltThreshold())
                 // 破碎掉落（作者 2026-10-18）：材料价值 30%。一次合成 4 个、耗 1 红石粉
                 // ⇒ 每颗球只摊到 0.25 红石粉 ⇒ 30% = 0.075 ⇒ 7.5% 掉 1 个。
                 .withDrops(List.of(new BallDrop(Items.REDSTONE, 1, 1, 0.075F))));
@@ -514,9 +516,9 @@ public final class BallBehavior {
                 .withToughness(NOT_TOUGH)
                 .withBounce(0)
                 .withRarity(20)
-                .withCooldown(SNOWBALL_QUESTION_COOLDOWN)
+                .withCooldown(Config.snowballQuestionCooldown())
                 .withSoundType(SoundType.SNOW)
-                .withMelt(DEFAULT_MELT_THRESHOLD)
+                .withMelt(Config.defaultMeltThreshold())
                 .withSense(COPPER_SENSE_LEVEL)
                 .withShockDamage(true)
                 .withDrops(List.of(new BallDrop(Items.COPPER_NUGGET, 1, 2, 0.25F))));

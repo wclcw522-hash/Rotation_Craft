@@ -151,7 +151,7 @@ public final class MobBallSpecials {
                                          LivingEntity victim, BallBehavior.BallProfile profile) {
         // 【熔融】→ 熔融物烧伤
         if (profile.hasMolten()) {
-            MoltenBurnEffect.applyMoltenBurn(level, victim, attacker, BallBehavior.MOLTEN_BURN_TICKS);
+            MoltenBurnEffect.applyMoltenBurn(level, victim, attacker, Config.moltenBurnTicks());
         }
         // 【魔法】→ 随机负面效果
         if (profile.hasFlag(BallBehavior.BallProfile.FLAG_MAGIC)) {

@@ -113,10 +113,10 @@ public final class BallRoll {
      */
     public static double keepFactor(int weight, float blockFriction) {
         double smoothness = Mth.clamp(
-                (blockFriction - NORMAL_FRICTION) / (1.0D - NORMAL_FRICTION), 0.0D, 1.0D);
+                (blockFriction - Config.rollNormalFriction()) / (1.0D - Config.rollNormalFriction()), 0.0D, 1.0D);
         double weightFactor = Mth.clamp(
-                weight / (double) BallWeight.BASELINE, MIN_WEIGHT_FACTOR, MAX_WEIGHT_FACTOR);
-        double loss = (BASE_LOSS - SMOOTH_BONUS * smoothness) * weightFactor;
+                weight / (double) BallWeight.BASELINE, Config.rollMinWeightFactor(), Config.rollMaxWeightFactor());
+        double loss = (Config.rollBaseLoss() - Config.rollSmoothBonus() * smoothness) * weightFactor;
         return 1.0D - Mth.clamp(loss, MIN_LOSS, MAX_LOSS);
     }
 }
