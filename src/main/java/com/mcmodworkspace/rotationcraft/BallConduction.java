@@ -71,9 +71,9 @@ public final class BallConduction {
         }
     }
 
-    /** 这颗实体状态的球是不是【导电】的 */
+    /** 这颗实体状态的球是不是【导电】正在生效的球 */
     private static boolean isConductive(BallProjectile ball) {
-        if (ball.isRemoved()) {
+        if (ball.isRemoved() || !ball.traitFired(BallProjectile.TRAIT_CONDUCTION)) {
             return false;
         }
         ItemStack stack = ball.getItem();

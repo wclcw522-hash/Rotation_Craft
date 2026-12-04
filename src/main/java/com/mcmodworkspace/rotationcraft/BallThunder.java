@@ -15,12 +15,12 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.LightningRodBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import com.mcmodworkspace.rotationcraft.entity.BallPhysicsCore;
-import com.mcmodworkspace.rotationcraft.entity.BallProjectile;
 
 /**
  * 【引雷120】—— 空心铜球的热量攒够阈值后释放一次雷电。
@@ -29,9 +29,10 @@ import com.mcmodworkspace.rotationcraft.entity.BallProjectile;
  * <ul>
  *   <li>一次随机释放 <b>4–9 道</b>闪电</li>
  *   <li>闪电<b>起点是该空心铜球</b>，自动寻找目标</li>
- *   <li>优先级：<b>避雷针 = 铜球</b> ＞ <b>身着金属装备的生物</b>
+ *   <li>优先级：<b>避雷针 = 【导电】生效中的球</b> ＞ <b>身着金属装备的生物</b>
  *       （每件 +1，若它正处于满热量导致的着火则额外 +3）＞
- *       <b>其它铜制方块</b> ＞ <b>无装备生物</b> ＞ <b>所有方块（除铜制）</b></li>
+ *       <b>铜块 / 其它铜制方块</b> ＞ <b>其它金属球 / 金属块</b> ＞
+ *       <b>无装备生物</b> ＞ <b>所有普通方块（除金属）</b></li>
  *   <li>一次雷击的<b>总伤害 60</b>，分散到不同的闪电分支上</li>
  *   <li><b>同一个生物在一次雷击内只能被击中一次</b></li>
  * </ul>
@@ -92,7 +93,7 @@ public final class BallThunder {
 
     // ===== 优先级分值：数字越大越优先被劈 =====
 
-    /** 避雷针 / 铜球（并列最高，作者指定） */
+    /** 避雷针 / 【导电】生效中的球（并列最高） */
     private static final int SCORE_CONDUCTOR = 1000;
 
     /** 身着金属装备的生物：基础 10，每件金属装备 +1 */
@@ -101,14 +102,25 @@ public final class BallThunder {
     /** 满热量导致着火的生物：额外 +3（作者指定） */
     private static final int SCORE_ON_FIRE_BONUS = 3;
 
-    /** 其它铜制方块 */
+    /** 铜块与其它铜制方块 */
     private static final int SCORE_COPPER_BLOCK = 5;
 
-    /** 没装备的生物 */
+    /** 其它金属球 / 非铜金属块（低于铜制方块、高于无装备生物） */
+    private static final int SCORE_OTHER_METAL = 3;
+
+    /** 没装备的生物与其它非金属实体 */
     private static final int SCORE_BARE_ENTITY = 1;
 
-    /** 所有方块（除铜制） */
+    /** 所有普通方块（除金属） */
     private static final int SCORE_PLAIN_BLOCK = 0;
+
+    /** 原版明确的非铜金属制品方块路径（避免子串误判 golden_dandelion 等非金属方块） */
+    private static final Set<String> OTHER_METAL_BLOCK_PATHS = Set.of(
+            "iron_bars", "iron_door", "iron_trapdoor", "iron_chain",
+            "anvil", "chipped_anvil", "damaged_anvil", "hopper",
+            "cauldron", "water_cauldron", "lava_cauldron", "powder_snow_cauldron",
+            "heavy_weighted_pressure_plate", "light_weighted_pressure_plate"
+    );
 
     private BallThunder() {
     }
@@ -259,20 +271,7 @@ public final class BallThunder {
             out.add(new Candidate(entity, entity.position(), scoreEntity(entity, source)));
         }
 
-        // ② 别的导电球（作者指定：铜球与避雷针并列最高）
-        //    已经在 ① 里收过了，这里只是把它的分值提到最高
-        for (BallProjectile other : level.getEntitiesOfClass(BallProjectile.class, box)) {
-            if (other == source || other.isRemoved()) {
-                continue;
-            }
-            if (!BallBehavior.profileFor(other.getItem()).conduction()) {
-                continue;
-            }
-            out.removeIf(c -> c.entity() == other);
-            out.add(new Candidate(other, other.position(), SCORE_CONDUCTOR));
-        }
-
-        // ③ 方块：避雷针与铜制方块。扫一个立方体范围。
+        // ③ 方块：避雷针、铜制方块及其它金属块。扫一个立方体范围。
         //
         // ⚠️ **普通方块（0 分）不进候选池**（2026-10-09 修）。
         //
@@ -282,14 +281,14 @@ public final class BallThunder {
         //        1 个金属装备生物（10 分）+ 1000 个普通方块 → 命中率 ≈ 1%
         //    表现就是「9 道闪电基本全空劈，几乎没有伤害」。
         //
-        //    现在只有**有分值的方块**（避雷针 / 铜块）直接进池；
+        //    现在只有**有分值的方块**（避雷针 / 铜块 / 其它金属块）直接进池；
         //    普通方块收进 fallback，只在「一个有意义的目标都没有」时拿来当落点。
         List<Candidate> blockFallback = new ArrayList<>();
         BlockPos center = source.blockPosition();
         int r = 6;
         for (BlockPos pos : BlockPos.betweenClosed(center.offset(-r, -r, -r), center.offset(r, r, r))) {
             BlockState state = level.getBlockState(pos);
-            int score = scoreBlock(state);
+            int score = scoreBlock(level, state);
             if (score < 0) {
                 continue;   // 空气
             }
@@ -311,42 +310,67 @@ public final class BallThunder {
     /**
      * 实体的分值。
      *
-     * <p>金属装备与着火的加成只对**生物**有意义；非生物实体按「无装备」同级处理
-     * （作者给出的优先级表里没有这一类，但「其它方块」是最低级，
-     * 实体总归比空气值得劈一点，所以取无装备生物那一档）。</p>
+     * <p>有【导电】词条生效中的球与避雷针并列最高（1000）；其它金属球及带
+     * {@code #rotation_craft:metal_entities} 标签的金属实体低于铜制方块、高于无装备生物（3）；
+     * 身着金属装备的生物为 {@code 10 + 件数}（满热着火再 +3）；其余实体为无装备同级（1）。</p>
      */
+    @SuppressWarnings("deprecation")
     private static int scoreEntity(Entity entity, BallPhysicsCore source) {
-        if (!(entity instanceof LivingEntity living)) {
+        if (entity instanceof BallPhysicsCore ball) {
+            if (ball.traitFired(BallPhysicsCore.TRAIT_CONDUCTION)) {
+                return SCORE_CONDUCTOR;
+            }
+            if (BallProspecting.isMetalBall(ball.getItem())) {
+                return SCORE_OTHER_METAL;
+            }
             return SCORE_BARE_ENTITY;
         }
-        int metal = BallProspecting.countMetalEquipment(living);
-        if (metal > 0) {
-            int score = SCORE_METAL_BASE + metal;
-            // 作者指定：处于「满热量导致的着火」再加 3。
-            // 判定用本模组的热量 attachment —— 被感应球烤着火的才算，
-            // 普通火把点着的不算加成分。
-            Float heat = living.getData(ModAttachments.PROSPECTING_HEAT.get());
-            if (living.isOnFire() && heat != null && heat > BallProspecting.PLAYER_HEAT_IGNITE) {
-                score += SCORE_ON_FIRE_BONUS;
+        if (entity instanceof LivingEntity living) {
+            int metal = BallProspecting.countMetalEquipment(living);
+            if (metal > 0) {
+                int score = SCORE_METAL_BASE + metal;
+                // 作者指定：处于「满热量导致的着火」再加 3。
+                // 判定用本模组的热量 attachment —— 被感应球烤着火的才算，
+                // 普通火把点着的不算加成分。
+                Float heat = living.getData(ModAttachments.PROSPECTING_HEAT.get());
+                if (living.isOnFire() && heat != null && heat > BallProspecting.PLAYER_HEAT_IGNITE) {
+                    score += SCORE_ON_FIRE_BONUS;
+                }
+                return score;
             }
-            return score;
+            return SCORE_BARE_ENTITY;
+        }
+        if (entity.getType().builtInRegistryHolder().is(ModTags.EntityTypes.METAL_ENTITIES)) {
+            return SCORE_OTHER_METAL;
         }
         return SCORE_BARE_ENTITY;
     }
 
     /** 方块的分值；返回负数表示这个方块不是候选 */
-    private static int scoreBlock(BlockState state) {
+    private static int scoreBlock(ServerLevel level, BlockState state) {
+        if (state.isAir()) {
+            return -1;
+        }
         String path = blockPath(state);
-        // 避雷针：26.2 里 Blocks.LIGHTNING_ROD 是 WeatheringCopperCollection 而不是 Block，
-        // 直接比对取不到；按方块 id 判断反而更稳，也不受氧化/变体影响
-        if ("lightning_rod".equals(path)) {
+        // 避雷针（含 26.2 全系氧化/打蜡变体及子类）：最高优先级
+        if (state.getBlock() instanceof LightningRodBlock
+                || "lightning_rod".equals(path)
+                || path.endsWith("_lightning_rod")) {
             return SCORE_CONDUCTOR;
         }
         if (isCopperBlock(state)) {
             return SCORE_COPPER_BLOCK;
         }
-        // 其它方块也在候选里，但分值最低（作者指定）
-        return state.isAir() ? -1 : SCORE_PLAIN_BLOCK;
+        if (isOtherMetalBlock(level, state, path)) {
+            return SCORE_OTHER_METAL;
+        }
+        // 其它方块也在候选里，但分值最低
+        return SCORE_PLAIN_BLOCK;
+    }
+
+    /** 是否为非铜金属方块（金属储存块 / 金属矿 / 粗矿块 / 常见铁金金属制品方块及标签扩展） */
+    private static boolean isOtherMetalBlock(ServerLevel level, BlockState state, String path) {
+        return BallProspecting.isHeatAbsorbing(level, state) || OTHER_METAL_BLOCK_PATHS.contains(path);
     }
 
     /**
