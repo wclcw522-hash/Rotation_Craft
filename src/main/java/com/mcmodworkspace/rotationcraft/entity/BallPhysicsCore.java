@@ -671,6 +671,13 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
 
     private @Nullable IntOpenHashSet piercingIgnoreEntityIds;
 
+    /** 撞击实体并反弹后，对同一实体的短暂免重击冷却（刻）：防止球黏在目标膨胀碰撞箱内连续多刻重复触发 onHitEntity */
+    private static final int ENTITY_REHIT_COOLDOWN_TICKS = 6;
+
+    /** 最近一次被本球撞击反弹的实体 ID 与冷却结束刻（仅运行时有效，防黏壳连击） */
+    private int lastHitEntityId = -1;
+    private int lastHitEntityUntilTick = -1;
+
     private int settledTicks;
 
     /** 剩余多少刻内禁止判定静止（被撞飞 / 被推开之后的一小段） */
@@ -1424,8 +1431,21 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
      * 见 {@link #onHitEntity}。原版 {@code Projectile} 自带的那套
      * 「离开投掷者之后才可命中」逻辑保持不动。</p>
      */
+    private void markEntityHitCooldown(Entity target) {
+        if (target != null) {
+            this.lastHitEntityId = target.getId();
+            this.lastHitEntityUntilTick = this.tickCount + ENTITY_REHIT_COOLDOWN_TICKS;
+        }
+    }
+
     @Override
     protected boolean canHitEntity(Entity target) {
+        if (this.isSettled() && !this.homingBack) {
+            return false;
+        }
+        if (target.getId() == this.lastHitEntityId && this.tickCount < this.lastHitEntityUntilTick) {
+            return false;
+        }
         // 怪物扔出来的球不该打到自己（作者指定）。
         // 超类那句「离开投掷者之后才可命中」只兜住出手瞬间，而怪物都是贴脸出手的，
         // 几刻之后球还在它自己身上 → 被自己的球打疼 → 一头扎进去和球纠缠不休。
@@ -3088,6 +3108,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
                 if (this.piercingIgnoreEntityIds.size() >= this.getPierceLevel() + 1) {
                     if (this.isTough()) {
                         super.onHit(hitResult);
+                        this.markEntityHitCooldown(entityHit.getEntity());
                         // 同上：善良已经反射过就不要覆盖
                         if (this.friendlyBounced) {
                             this.friendlyBounced = false;
@@ -3108,6 +3129,7 @@ public class BallPhysicsCore extends ThrowableItemProjectile {
             // 【反弹】触发概率（当前 100% 必触发；以后调这个常量即可）
             if (this.isTough()) {
                 super.onHit(hitResult);
+                this.markEntityHitCooldown(entityHit.getEntity());
                 // ⚠️ 【善良】命中友好生物时 super.onHit 已经走过 bounceOffEntity
                 //    做过标准向量反射；这里再无条件 bounceBack()（水平整体取反）
                 //    会把那次反射**覆盖成原路折回** —— 表现就是「善良的反弹不生效」。
